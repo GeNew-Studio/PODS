@@ -48,7 +48,7 @@ function Waitlist() {
   };
 
   return (
-    <main className="mx-auto max-w-[1920px] space-y-4 px-4 py-6">
+    <main className="mx-auto max-w-[1600px] space-y-4 px-4 py-6">
       <PageIntro
         title={historical ? "Historical patients" : "Waiting list"}
         text={
@@ -95,42 +95,42 @@ function ActiveList({ organ, reportId, recipients }: { organ: OrganId; reportId:
         a.surname.localeCompare(b.surname),
     );
   return (
-    <section>
-      {/* Follows the format of the HA Heart Transplant Registry print-out (no HA branding): black on white, Arial, full grid. */}
-      <div className="overflow-x-auto bg-white p-4 text-black" style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
-        <div className="min-w-[1500px]">
-          <div className="mb-4 flex items-start">
-            <div className="flex-1 text-[17px]">
-              {organModule.label} Transplant Registry - Waiting List :<span className="ml-16">All patients (Active)</span>
-            </div>
-            <div className="text-[17px]">{reportId}</div>
-          </div>
-          <table className="w-full border-collapse border-2 border-black text-[14px] leading-snug">
-            <thead>
+    <Panel>
+      {/* Columns, headings, and order follow the HA Heart Transplant Registry; styling follows the app. */}
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-semibold text-[#143331]">
+          {organModule.label} Transplant Registry - Waiting List : <span className="font-normal">All patients (Active)</span>
+        </h2>
+        <span className="font-mono text-sm text-[#5c6f6d]">{reportId}</span>
+      </div>
+      <div className="overflow-x-auto">
+        <div>
+          <table className="w-full border-collapse text-left text-xs">
+            <thead className="bg-[#f4f8f7] text-[#143331]">
               <tr>
-                <RegTh lines={["Name /", "HKID"]} className="min-w-[200px]" />
+                <RegTh lines={["Name /", "HKID"]} />
                 <RegTh lines={["Sex", "Age"]} />
                 <RegTh lines={["Blood", "Group"]} />
                 <RegTh lines={["BH", "(cm)"]} />
                 <RegTh lines={["BW", "(kg)"]} />
                 <RegTh lines={["BSA", <>(m<sup>2</sup>)</>]} />
-                <RegTh lines={["Reg. Date", "On List Date"]} ruleAfter={0} className="min-w-[130px]" />
-                <RegTh lines={["Status", "Priority"]} ruleAfter={0} className="min-w-[120px]" />
+                <RegTh lines={["Reg. Date", "On List Date"]} ruleAfter={0} />
+                <RegTh lines={["Status", "Priority"]} ruleAfter={0} />
                 <RegTh lines={["HBsAg"]} />
                 <RegTh lines={["Anti-", "HCV"]} />
                 <RegTh lines={["Anti-", "HIV"]} />
                 <RegTh lines={["CMV", "IgG"]} />
                 <RegTh lines={["EBV", "IgG"]} />
-                <RegTh lines={["Anti-HBs"]} className="min-w-[95px]" />
+                <RegTh lines={["Anti-HBs"]} />
                 <RegTh lines={["Anti-", "HBc"]} />
                 <RegTh lines={["HBeAg"]} />
-                <RegTh lines={["cPRA"]} className="min-w-[80px]" />
-                <RegTh lines={["Donor", "Specific", "Antibody"]} small className="min-w-[95px]" />
+                <RegTh lines={["cPRA"]} />
+                <RegTh lines={["Donor", "Specific", "Antibody"]} small />
                 {isHeart ? (
                   <>
-                    <RegTh lines={["Last Cath Date"]} className="min-w-[125px]" />
-                    <RegTh lines={["PA", "Baseline", "Nipride"]} ruleAfter={1} className="min-w-[125px]" />
-                    <RegTh lines={["PVR", "Baseline", "Nipride"]} ruleAfter={1} className="min-w-[95px]" />
+                    <RegTh lines={["Last Cath Date"]} />
+                    <RegTh lines={["PA", "Baseline", "Nipride"]} ruleAfter={1} />
+                    <RegTh lines={["PVR", "Baseline", "Nipride"]} ruleAfter={1} />
                   </>
                 ) : null}
               </tr>
@@ -146,10 +146,10 @@ function ActiveList({ organ, reportId, recipients }: { organ: OrganId; reportId:
                 return (
                   <tr key={recipient.id}>
                     <RegTd align="left">
-                      <Link href={`/waitlist/edit?id=${recipient.id}`} className="text-black hover:underline">
+                      <Link href={`/waitlist/edit?id=${recipient.id}`} className="font-medium text-[#0c6b66]">
                         {registryName(recipient)}
                       </Link>
-                      <span className="block">{recipient.hkid}</span>
+                      <span className="block font-mono">{recipient.hkid}</span>
                     </RegTd>
                     <RegTd>
                       {recipient.sex === "female" ? "F" : "M"}
@@ -164,20 +164,20 @@ function ActiveList({ organ, reportId, recipients }: { organ: OrganId; reportId:
                       <span className="block">{formatDate(recipient.onListDate)}</span>
                     </RegTd>
                     <RegTd>
-                      {recipient.outcome === "waiting" ? "Active" : "Suspended"}
+                      <StatusPill outcome={recipient.outcome} />
                       <span className="block">{organModule.urgency(recipient)}</span>
                     </RegTd>
                     {SEROLOGY_TESTS.map((test) => (
                       <RegTd key={test.key}>
-                        {serologyShort(recipient.serology[test.key])}
+                        <Result value={serologyShort(recipient.serology[test.key])} />
                         {test.key === "antiHbs" && recipient.serology.antiHbs === "pos" && recipient.serology.antiHbsTitre != null ? (
-                          <span className="block">{recipient.serology.antiHbsTitre} mIU/mL</span>
+                          <span className="block text-[#5c6f6d]">{recipient.serology.antiHbsTitre} mIU/mL</span>
                         ) : null}
                       </RegTd>
                     ))}
                     <RegTd>{recipient.cpra}%</RegTd>
                     <RegTd>
-                      {serologyShort(recipient.donorSpecificAntibody)}
+                      <Result value={serologyShort(recipient.donorSpecificAntibody)} />
                       {recipient.donorSpecificAntibody === "pos" && recipient.dsaDetail ? (
                         <span className="block">{recipient.dsaDetail}</span>
                       ) : null}
@@ -202,11 +202,11 @@ function ActiveList({ organ, reportId, recipients }: { organ: OrganId; reportId:
           </table>
         </div>
       </div>
-      <p className="mt-2 text-xs text-[#5c6f6d]">
+      <p className="mt-3 text-xs text-[#5c6f6d]">
         Click a name to edit. BSA by the Mosteller formula. Dates DD/MM/YYYY. Pos positive, Neg negative, N/D not done or pending.
         {isHeart ? " PA as systolic/diastolic mean, mmHg. PVR in Wood units. A dash means not done." : ""}
       </p>
-    </section>
+    </Panel>
   );
 }
 
@@ -229,11 +229,11 @@ function RegTh({
   className?: string;
 }) {
   return (
-    <th className={`border border-black px-1.5 pb-1 pt-1.5 text-center align-top font-normal ${small ? "text-[12px] leading-tight" : ""} ${className}`}>
+    <th className={`whitespace-nowrap border border-[#d5e0de] px-2 py-1.5 text-center align-top font-medium ${small ? "text-[11px] leading-tight" : ""} ${className}`}>
       {lines.map((line, index) => (
         <span
           key={index}
-          className={`mx-auto block w-fit ${index === ruleAfter ? "border-b border-black px-3 pb-1" : ""} ${index > 0 && !small ? "pt-1.5" : ""}`}
+          className={`mx-auto block w-fit ${index === ruleAfter ? "border-b border-[#143331] px-3 pb-0.5" : ""} ${index > 0 && !small ? "pt-0.5" : ""}`}
         >
           {line}
         </span>
@@ -252,7 +252,7 @@ function RegTd({
   colSpan?: number;
 }) {
   return (
-    <td colSpan={colSpan} className={`whitespace-nowrap border border-black px-1.5 py-1 align-top ${align === "left" ? "text-left" : "text-center"}`}>
+    <td colSpan={colSpan} className={`whitespace-nowrap border border-[#d5e0de] px-2 py-1.5 align-top ${align === "left" ? "text-left" : "text-center"}`}>
       {children}
     </td>
   );
@@ -404,6 +404,10 @@ function hlaMismatch(donor: Donor, recipient: Recipient): string {
   const own = new Set(recipient.hlaAntigens.map((item) => item.toUpperCase()));
   const mismatched = donor.hlaAntigens.filter((item) => !own.has(item.toUpperCase())).length;
   return `${mismatched}/${donor.hlaAntigens.length} HLA mismatched`;
+}
+
+function Result({ value }: { value: string }) {
+  return <span className={value === "Pos" ? "font-semibold text-red-800" : value === "N/D" ? "text-[#5c6f6d]" : ""}>{value}</span>;
 }
 
 function StatusPill({ outcome }: { outcome: OutcomeStatus }) {
