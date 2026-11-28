@@ -1,10 +1,9 @@
 // Client-side actions for the static build. Each one returns the page to open next.
 
-import { MEDICINES, pathwayOf } from "@/lib/constants";
+import { EMPTY_SEROLOGY, MEDICINES, SEROLOGY_TESTS, bloodLabel, isHistorical, parseBloodGroup, pathwayOf } from "@/lib/constants";
 import { findHospital } from "@/lib/hospitals";
 import {
   asAlcohol,
-  asBlood,
   asCancer,
   asCluster,
   asDecision,
@@ -13,6 +12,7 @@ import {
   asOrgan,
   asOutcome,
   asPerfusion,
+  asSerology,
   findRecipientConsent,
   getDocument,
   getDonor,
@@ -26,7 +26,7 @@ import {
   saveMatch,
   saveRecipient as writeRecipient,
 } from "@/lib/db";
-import { antigenList, round1 } from "@/lib/format";
+import { antigenList, daysBetween, isIsoDate, normalizeHkid, round1, todayIso } from "@/lib/format";
 import { getOrgan, isOrganId } from "@/lib/organs/registry";
 import { matchCanStart } from "@/lib/scoring/gates";
 import type {
@@ -39,6 +39,7 @@ import type {
   RankedRow,
   Recipient,
   ScoreResult,
+  Serology,
 } from "@/lib/types";
 
 function checked(formData: FormData, name: string): boolean {
@@ -63,6 +64,11 @@ function readProfile(formData: FormData, fields: FieldDef[]): Profile {
     const raw = formData.get(`p_${field.key}`);
     if (field.type === "boolean") profile[field.key] = raw === "yes";
     else if (field.type === "number") profile[field.key] = raw == null || raw === "" ? 0 : Number(raw);
+    else if (field.type === "date") {
+      const value = String(raw ?? "").trim();
+      if (value && !isIsoDate(value)) throw new Error(`${field.label} is not a valid date.`);
+      profile[field.key] = value;
+    }
     else profile[field.key] = String(raw ?? "");
   }
   return profile;
@@ -87,7 +93,7 @@ export async function saveDonor(_state: ActionState, formData: FormData): Promis
       age: numberIn(formData, "age", "Age", 0, 110),
       heightCm: numberIn(formData, "heightCm", "Height", 80, 230),
       weightKg: numberIn(formData, "weightKg", "Weight", 20, 250),
-      bloodType: asBlood(text(formData, "bloodType")),
+      ...parseBloodGroup(text(formData, "bloodGroup")),
       hlaAntigens: antigenList(text(formData, "hla")),
       hlaComplete: checked(formData, "hlaComplete"),
       causeOfDeath,
@@ -125,26 +131,67 @@ export async function saveDonor(_state: ActionState, formData: FormData): Promis
   }
 }
 
+function readSerology(formData: FormData): Serology {
+  const serology: Serology = { ...EMPTY_SEROLOGY };
+  for (const test of SEROLOGY_TESTS) serology[test.key] = asSerology(text(formData, `sero_${test.key}`));
+  const titre = text(formData, "sero_antiHbsTitre");
+  if (titre) {
+    const value = Number(titre);
+    if (!Number.isFinite(value) || value < 0 || value > 100000) throw new Error("Anti-HBs titre must be between 0 and 100000 mIU/mL.");
+    serology.antiHbsTitre = value;
+  }
+  return serology;
+}
+
+function dateIn(formData: FormData, name: string, label: string): string {
+  const value = text(formData, name);
+  if (!isIsoDate(value)) throw new Error(`${label} is required and must be a valid date.`);
+  if (value > todayIso()) throw new Error(`${label} cannot be in the future.`);
+  return value;
+}
+
 export async function saveRecipient(_state: ActionState, formData: FormData): Promise<ActionState> {
   try {
     const organ = asOrgan(text(formData, "organ"));
     const organModule = getOrgan(organ);
     const id = text(formData, "id") || crypto.randomUUID();
+    const hkid = normalizeHkid(text(formData, "hkid"));
+    if (!hkid) return { error: "HKID is not valid. Use the format A123456(7) and check the digit in brackets." };
+    const outcome = asOutcome(text(formData, "outcome"));
+    const registrationDate = dateIn(formData, "registrationDate", "Registration date");
+    const onListDate = dateIn(formData, "onListDate", "On list date");
+    if (onListDate < registrationDate) return { error: "On list date cannot be before the registration date." };
+    const historical = isHistorical(outcome);
+    const removedDate = historical ? dateIn(formData, "removedDate", "Date removed from the active list") : null;
+    if (removedDate && removedDate < onListDate) return { error: "Date removed cannot be before the on list date." };
+    const removalReason = historical ? text(formData, "removalReason").slice(0, 500) : "";
+    if (historical && !removalReason) return { error: "Give the reason the patient was removed from the active list." };
+    const donorSpecificAntibody = asSerology(text(formData, "donorSpecificAntibody"));
     const recipient: Recipient = {
       id,
       organ,
-      name: text(formData, "name"),
+      surname: text(formData, "surname"),
+      givenNames: text(formData, "givenNames"),
+      name: [text(formData, "givenNames"), text(formData, "surname")].filter(Boolean).join(" "),
       sex: text(formData, "sex") === "female" ? "female" : "male",
       ethnicity: asEthnicity(text(formData, "ethnicity")),
       age: numberIn(formData, "age", "Age", 0, 110),
       heightCm: numberIn(formData, "heightCm", "Height", 80, 230),
       weightKg: numberIn(formData, "weightKg", "Weight", 20, 250),
-      bloodType: asBlood(text(formData, "bloodType")),
+      ...parseBloodGroup(text(formData, "bloodGroup")),
+      hkid,
       hlaAntigens: antigenList(text(formData, "hla")),
       unacceptableAntigens: antigenList(text(formData, "unacceptable")),
       hlaComplete: checked(formData, "hlaComplete"),
       cpra: numberIn(formData, "cpra", "cPRA", 0, 100),
-      daysWaiting: numberIn(formData, "daysWaiting", "Days waiting", 0, 5000),
+      serology: readSerology(formData),
+      donorSpecificAntibody,
+      dsaDetail: donorSpecificAntibody === "pos" ? text(formData, "dsaDetail").slice(0, 200) : "",
+      registrationDate,
+      onListDate,
+      removedDate,
+      removalReason,
+      daysWaiting: daysBetween(onListDate, removedDate ?? todayIso()),
       cancerStatus: asCancer(text(formData, "cancerStatus")),
       clinicalBackground: text(formData, "clinicalBackground"),
       kidneyDisease: checked(formData, "kidneyDisease"),
@@ -153,14 +200,14 @@ export async function saveRecipient(_state: ActionState, formData: FormData): Pr
       hospital: text(formData, "hospital") || organModule.listingCentre,
       cluster: asCluster(text(formData, "cluster")),
       profile: readProfile(formData, organModule.recipientFields),
-      outcome: asOutcome(text(formData, "outcome")),
-      active: false,
+      outcome,
+      active: outcome === "waiting",
     };
-    recipient.active = recipient.outcome === "waiting";
-    if (!recipient.name) return { error: "Name is required." };
+    if (!recipient.surname) return { error: "Surname is required." };
+    if (!recipient.givenNames) return { error: "Given names are required." };
     if (!recipient.clinicalBackground) return { error: "Clinical background is required." };
     await writeRecipient(recipient);
-    return { redirectTo: "/waitlist" };
+    return { redirectTo: historical ? "/waitlist?list=historical" : "/waitlist" };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not save the patient." };
   }
@@ -229,7 +276,7 @@ export async function saveDecision(formData: FormData): Promise<string> {
   const note = text(formData, "note").slice(0, 500);
   if (match.decisionStatus === "accepted" && match.offeredRecipientId) {
     const previous = await getRecipient(match.offeredRecipientId);
-    if (previous) await writeRecipient({ ...previous, outcome: "waiting", active: true });
+    if (previous) await writeRecipient({ ...previous, outcome: "waiting", active: true, removedDate: null, removalReason: "" });
   }
   const donor = await getDonor(match.donorId);
   const now = new Date().toISOString();
@@ -249,7 +296,15 @@ export async function saveDecision(formData: FormData): Promise<string> {
   }
   if (decision === "accepted") {
     const recipient = await getRecipient(recipientId);
-    if (recipient) await writeRecipient({ ...recipient, outcome: "transplanted", active: false });
+    if (recipient) {
+      await writeRecipient({
+        ...recipient,
+        outcome: "transplanted",
+        active: false,
+        removedDate: todayIso(),
+        removalReason: `Transplanted. Offer from donor ${match.donorName} accepted.`,
+      });
+    }
   }
   return `/offers/view?id=${id}&sent=${decision}`;
 }
@@ -260,7 +315,7 @@ function toRankedRow(recipient: Recipient, result: ScoreResult): RankedRow {
     recipientName: recipient.name,
     hospital: recipient.hospital,
     cluster: recipient.cluster,
-    bloodType: recipient.bloodType,
+    bloodType: bloodLabel(recipient),
     urgencyLabel: result.urgencyLabel,
     score: result.score,
     mismatch: round1(100 - result.score),
@@ -295,10 +350,10 @@ export async function openConsent(formData: FormData): Promise<string> {
     hospital: donor.hospital,
     causeOfDeath: donor.causeOfDeath,
     donationPathway: pathwayOf(donor),
-    donorBlood: donor.bloodType,
+    donorBlood: bloodLabel(donor),
     recipientId: recipient.id,
     recipientName: recipient.name,
-    recipientBlood: recipient.bloodType,
+    recipientBlood: bloodLabel(recipient),
     matchId,
     score: row.score,
     mismatch: row.mismatch,

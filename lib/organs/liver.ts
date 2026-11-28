@@ -1,4 +1,5 @@
 import { bmi, flag, num, round1 } from "@/lib/format";
+import { bloodLabel } from "@/lib/constants";
 import { aboCompatible, aboIdentical } from "@/lib/scoring/abo";
 import { blockedResult, factor, tally } from "@/lib/scoring/factors";
 import { sharedDonorGates } from "@/lib/scoring/gates";
@@ -91,7 +92,7 @@ export const liverRecipientFields: FieldDef[] = [
   { key: "tumourCount", label: "HCC: number of tumours", type: "number", min: 0, max: 20, step: 1 },
   { key: "maxTumourCm", label: "HCC: largest tumour", type: "number", unit: "cm", min: 0, max: 30, step: 0.1 },
   { key: "afp", label: "HCC: maximum AFP", type: "number", unit: "iu/mL", min: 0, step: 1, help: "AFP over 1,000 is an absolute contraindication (POL195 3.2.1)." },
-  { key: "hbsAgPositive", label: "HBsAg positive", type: "boolean" },
+  // Recipient HBsAg comes from the Serology section.
   { key: "previousAbdominalSurgery", label: "Previous upper abdominal surgery", type: "boolean" },
 ];
 
@@ -475,8 +476,8 @@ export function evaluateLiver(donor: Donor, recipient: Recipient): ScoreResult {
       "compatibility",
       "abo",
       "ABO",
-      donor.bloodType,
-      recipient.bloodType,
+      bloodLabel(donor),
+      bloodLabel(recipient),
       `${identical ? "Identical blood groups score 10." : aboCompatible(donor.bloodType, recipient.bloodType) ? "Compatible but not identical scores 5." : "Incompatible, allowed for a child under 2. Scores 0."} NHS offer order: ${donor.bloodType === "O" ? "O patients, then B or AB, then A" : donor.bloodType === "B" ? "B patients, then AB" : "compatible patients"} (POL196 2.6).`,
       identical ? 10 : aboCompatible(donor.bloodType, recipient.bloodType) ? 5 : 0,
       10,

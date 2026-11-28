@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { ClockBadge, Facts, Missing, PageIntro, Panel, PathwayBadge, PrivateBadge } from "@/components/ui";
 import { runMatch } from "@/lib/actions";
 import { useData, useNavigateAction } from "@/lib/client";
-import { DCD_NOTE, PATHWAY_LABELS, ethnicityLabel, pathwayOf } from "@/lib/constants";
+import { DCD_NOTE, PATHWAY_LABELS, bloodLabel, ethnicityLabel, pathwayOf } from "@/lib/constants";
 import { PRIVATE_HOSPITAL_NOTE, isPrivateHospital } from "@/lib/hospitals";
 import { getDonor, listDonorDocuments } from "@/lib/db";
 import { documentKindLabel } from "@/lib/documents";
@@ -85,7 +85,7 @@ function DonorDetail() {
       <Panel title="Shared record">
         <Facts
           items={[
-            { label: "Blood group", value: donor.bloodType },
+            { label: "Blood group", value: bloodLabel(donor) },
             { label: "HLA", value: donor.hlaAntigens.join(", ") || "Not recorded" },
             { label: "HLA complete", value: donor.hlaComplete ? "Yes" : "No" },
             { label: "Age", value: String(donor.age) },

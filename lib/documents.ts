@@ -1,4 +1,4 @@
-import { pathwayOf } from "@/lib/constants";
+import { bloodLabel, pathwayOf } from "@/lib/constants";
 import type { ClinicalDocument, Donor } from "@/lib/types";
 
 const signedSeed: Record<string, { storedName: string; fileName: string }> = {
@@ -24,7 +24,7 @@ export function donorDocuments(donor: Donor, createdAt: string): ClinicalDocumen
     hospital: donor.hospital,
     causeOfDeath: donor.causeOfDeath,
     donationPathway: pathwayOf(donor),
-    donorBlood: donor.bloodType,
+    donorBlood: bloodLabel(donor),
     recipientId: null,
     recipientName: null,
     recipientBlood: null,

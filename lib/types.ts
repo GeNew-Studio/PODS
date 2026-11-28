@@ -2,6 +2,25 @@ export type OrganId = "heart" | "lung" | "liver";
 
 export type BloodType = "O" | "A" | "B" | "AB";
 
+export type Rhesus = "pos" | "neg";
+
+// Serology result. "nd" means not done or not yet reported.
+export type SerologyResult = "pos" | "neg" | "nd";
+
+// Pre-transplant serology in the column order of the HA Heart Transplant Registry waiting list.
+export type Serology = {
+  hbsag: SerologyResult;
+  antiHcv: SerologyResult;
+  antiHiv: SerologyResult;
+  cmvIgg: SerologyResult;
+  ebvIgg: SerologyResult;
+  antiHbs: SerologyResult;
+  // Anti-HBs titre in mIU/mL when reported. Null when not recorded.
+  antiHbsTitre: number | null;
+  antiHbc: SerologyResult;
+  hbeag: SerologyResult;
+};
+
 export type Cluster =
   | "Hong Kong West"
   | "Hong Kong East"
@@ -56,6 +75,7 @@ export type Donor = {
   heightCm: number;
   weightKg: number;
   bloodType: BloodType;
+  rhesus: Rhesus;
   hlaAntigens: string[];
   hlaComplete: boolean;
   causeOfDeath: string;
@@ -94,10 +114,28 @@ export type Recipient = {
   heightCm: number;
   weightKg: number;
   bloodType: BloodType;
+  rhesus: Rhesus;
+  // Registry name parts. The registry lists patients as SURNAME, GIVEN NAMES.
+  // `name` is kept as "Given names Surname" for the rest of the app.
+  surname: string;
+  givenNames: string;
+  // Hong Kong Identity Card number, stored as A123456(7).
+  hkid: string;
   hlaAntigens: string[];
   unacceptableAntigens: string[];
   hlaComplete: boolean;
   cpra: number;
+  serology: Serology;
+  donorSpecificAntibody: SerologyResult;
+  // Antibody specificity when DSA is positive, for example "DQ7".
+  dsaDetail: string;
+  // ISO dates (YYYY-MM-DD). Registration is the referral to the registry; on list is activation on the waiting list.
+  registrationDate: string;
+  onListDate: string;
+  // Set when the patient leaves the active list (transplanted, removed, or died). Null while on the list.
+  removedDate: string | null;
+  removalReason: string;
+  // Derived from onListDate (to removedDate for historical patients).
   daysWaiting: number;
   cancerStatus: CancerStatus;
   clinicalBackground: string;
@@ -225,7 +263,7 @@ export type ClinicalDocument = {
 export type FieldDef = {
   key: string;
   label: string;
-  type: "number" | "text" | "select" | "boolean";
+  type: "number" | "text" | "select" | "boolean" | "date";
   options?: { value: string; label: string }[];
   unit?: string;
   min?: number;

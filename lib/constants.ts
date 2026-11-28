@@ -1,4 +1,15 @@
-import type { BloodType, Cluster, DonationPathway, Donor, Ethnicity, OutcomeStatus, PerfusionDevice } from "@/lib/types";
+import type {
+  BloodType,
+  Cluster,
+  DonationPathway,
+  Donor,
+  Ethnicity,
+  OutcomeStatus,
+  PerfusionDevice,
+  Rhesus,
+  Serology,
+  SerologyResult,
+} from "@/lib/types";
 
 export const CLUSTERS: Cluster[] = [
   "Hong Kong West",
@@ -11,6 +22,54 @@ export const CLUSTERS: Cluster[] = [
 ];
 
 export const BLOOD_TYPES: BloodType[] = ["O", "A", "B", "AB"];
+
+// ABO group with Rhesus (D) status, shown as A+, A-, and so on. Matching stays ABO-based:
+// solid-organ allocation does not gate on Rhesus status, so Rh is recorded and displayed only.
+export const BLOOD_GROUPS: string[] = BLOOD_TYPES.flatMap((abo) => [`${abo}+`, `${abo}-`]);
+
+export function bloodLabel(item: { bloodType: BloodType; rhesus?: Rhesus }): string {
+  return `${item.bloodType}${item.rhesus === "neg" ? "-" : "+"}`;
+}
+
+export function parseBloodGroup(value: string): { bloodType: BloodType; rhesus: Rhesus } {
+  const match = /^(O|A|B|AB)([+-])$/.exec(value.trim());
+  if (!match) throw new Error("Blood group must include the Rhesus status, for example A+ or O-.");
+  return { bloodType: match[1] as BloodType, rhesus: match[2] === "-" ? "neg" : "pos" };
+}
+
+export const SEROLOGY_RESULTS: { value: SerologyResult; label: string; short: string }[] = [
+  { value: "neg", label: "Negative", short: "Neg" },
+  { value: "pos", label: "Positive", short: "Pos" },
+  { value: "nd", label: "Not done / pending", short: "N/D" },
+];
+
+export function serologyShort(value: SerologyResult): string {
+  return SEROLOGY_RESULTS.find((item) => item.value === value)?.short ?? "N/D";
+}
+
+// Order and headings follow the HA Heart Transplant Registry waiting list.
+export const SEROLOGY_TESTS: { key: Exclude<keyof Serology, "antiHbsTitre">; label: string; heading: [string, string] }[] = [
+  { key: "hbsag", label: "HBsAg", heading: ["HBsAg", ""] },
+  { key: "antiHcv", label: "Anti-HCV", heading: ["Anti-", "HCV"] },
+  { key: "antiHiv", label: "Anti-HIV", heading: ["Anti-", "HIV"] },
+  { key: "cmvIgg", label: "CMV IgG", heading: ["CMV", "IgG"] },
+  { key: "ebvIgg", label: "EBV IgG", heading: ["EBV", "IgG"] },
+  { key: "antiHbs", label: "Anti-HBs", heading: ["Anti-HBs", ""] },
+  { key: "antiHbc", label: "Anti-HBc", heading: ["Anti-", "HBc"] },
+  { key: "hbeag", label: "HBeAg", heading: ["HBeAg", ""] },
+];
+
+export const EMPTY_SEROLOGY: Serology = {
+  hbsag: "nd",
+  antiHcv: "nd",
+  antiHiv: "nd",
+  cmvIgg: "nd",
+  ebvIgg: "nd",
+  antiHbs: "nd",
+  antiHbsTitre: null,
+  antiHbc: "nd",
+  hbeag: "nd",
+};
 
 export const PERFUSION_DEVICES: { value: PerfusionDevice; label: string }[] = [
   { value: "none", label: "None" },
@@ -85,6 +144,13 @@ export const OUTCOMES: { value: OutcomeStatus; label: string }[] = [
   { value: "removed_improved", label: "Removed – condition improved" },
   { value: "died_waiting", label: "Died while waiting" },
 ];
+
+// Patients with these outcomes have left the active list and are kept in the Historical list for record keeping.
+export const HISTORICAL_OUTCOMES: OutcomeStatus[] = ["transplanted", "removed_deteriorated", "removed_improved", "died_waiting"];
+
+export function isHistorical(outcome: OutcomeStatus): boolean {
+  return HISTORICAL_OUTCOMES.includes(outcome);
+}
 
 export function ethnicityLabel(value: Ethnicity): string {
   return ETHNICITIES.find((item) => item.value === value)?.label ?? "Not recorded";

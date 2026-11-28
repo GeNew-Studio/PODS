@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ClockBadge, PageIntro, Panel, PathwayBadge, PrivateBadge } from "@/components/ui";
-import { pathwayOf } from "@/lib/constants";
+import { bloodLabel, pathwayOf } from "@/lib/constants";
 import { useData } from "@/lib/client";
 import { listDonors } from "@/lib/db";
 import { PRIVATE_HOSPITAL_NOTE, isPrivateHospital } from "@/lib/hospitals";
@@ -86,7 +86,7 @@ function DonorList() {
                       <span className="block text-xs text-[#5c6f6d]">{donor.cluster}</span>
                     </td>
                     <td className="py-2 pr-3">{organModule.label}</td>
-                    <td className="py-2 pr-3">{donor.bloodType}</td>
+                    <td className="py-2 pr-3">{bloodLabel(donor)}</td>
                     <td className="py-2 pr-3">
                       <PathwayBadge pathway={pathwayOf(donor)} />
                     </td>

@@ -1,5 +1,6 @@
 import { demoSignature, donorDocuments } from "@/lib/documents";
-import { round1 } from "@/lib/format";
+import { EMPTY_SEROLOGY, bloodLabel, isHistorical } from "@/lib/constants";
+import { addDays, daysBetween, isIsoDate, round1, todayIso } from "@/lib/format";
 import { sampleDonors, sampleRecipients } from "@/lib/seed";
 import type {
   AlcoholUse,
@@ -19,6 +20,7 @@ import type {
   Profile,
   RankedRow,
   Recipient,
+  SerologyResult,
 } from "@/lib/types";
 
 // Browser storage for the static (GitHub Pages) build. Each visitor gets their own
@@ -31,8 +33,9 @@ type Store = {
   documents: Record<string, ClinicalDocument>;
 };
 
+// v4: Rhesus status, HKID, serology, registry dates, and the historical list (HA registry format).
 // v3: NHS heart tiers and liver UKELD routes (v2 added real HK hospitals, liver, ethnicity, outcome, DBD/DCD).
-const STORAGE_KEY = "pods:data:v3";
+const STORAGE_KEY = "pods:data:v4";
 export const CHANGE_EVENT = "pods-change";
 
 let memory: Store | null = null;
@@ -98,12 +101,52 @@ function clone<T>(value: T): T {
 
 function normalizeDonor(donor: Donor): Donor {
   const status = donor.status === "accepted" ? "accepted" : "offered";
-  return { ...donor, ethnicity: donor.ethnicity ?? "chinese", status };
+  return { ...donor, ethnicity: donor.ethnicity ?? "chinese", rhesus: donor.rhesus === "neg" ? "neg" : "pos", status };
 }
 
-function normalizeRecipient(recipient: Recipient): Recipient {
+export function normalizeRecipient(recipient: Recipient): Recipient {
   const outcome = recipient.outcome ?? (recipient.active ? "waiting" : "suspended");
-  return { ...recipient, ethnicity: recipient.ethnicity ?? "chinese", outcome, active: outcome === "waiting" };
+  const today = todayIso();
+  const profile = { ...recipient.profile };
+  // Older records kept CMV (lung) and HBsAg (liver) as profile flags. Serology is now the single source.
+  const serology = recipient.serology
+    ? { ...EMPTY_SEROLOGY, ...recipient.serology }
+    : {
+        ...EMPTY_SEROLOGY,
+        cmvIgg: "cmvPositive" in profile ? (profile.cmvPositive === true ? "pos" : "neg") : "nd",
+        hbsag: "hbsAgPositive" in profile ? (profile.hbsAgPositive === true ? "pos" : "neg") : "nd",
+      } as Recipient["serology"];
+  if (recipient.organ === "lung") profile.cmvPositive = serology.cmvIgg === "pos";
+  if (recipient.organ === "liver") profile.hbsAgPositive = serology.hbsag === "pos";
+  const historical = isHistorical(outcome);
+  const removedDate = historical ? (recipient.removedDate && isIsoDate(recipient.removedDate) ? recipient.removedDate : today) : null;
+  const onListDate = isIsoDate(recipient.onListDate ?? "")
+    ? recipient.onListDate
+    : addDays(removedDate ?? today, -(recipient.daysWaiting ?? 0));
+  const registrationDate = isIsoDate(recipient.registrationDate ?? "") ? recipient.registrationDate : onListDate;
+  const parts = splitName(recipient.name ?? "");
+  const surname = recipient.surname?.trim() || parts.surname;
+  const givenNames = recipient.givenNames?.trim() || parts.givenNames;
+  return {
+    ...recipient,
+    surname,
+    givenNames,
+    name: [givenNames, surname].filter(Boolean).join(" "),
+    profile,
+    ethnicity: recipient.ethnicity ?? "chinese",
+    rhesus: recipient.rhesus === "neg" ? "neg" : "pos",
+    hkid: recipient.hkid ?? "",
+    serology,
+    donorSpecificAntibody: recipient.donorSpecificAntibody ?? "nd",
+    dsaDetail: recipient.dsaDetail ?? "",
+    registrationDate,
+    onListDate,
+    removedDate,
+    removalReason: historical ? (recipient.removalReason ?? "") : "",
+    daysWaiting: Math.max(0, daysBetween(onListDate, removedDate ?? today)),
+    outcome,
+    active: outcome === "waiting",
+  };
 }
 
 function normalizeDocument(document: ClinicalDocument): ClinicalDocument {
@@ -117,6 +160,13 @@ function normalizeRow(row: RankedRow): RankedRow {
 function normalizeMatch(match: MatchRecord): MatchRecord {
   const eligible = (match.eligible?.length ? match.eligible : match.top).map(normalizeRow);
   return { ...match, eligible, top: eligible.slice(0, 3), offeredAt: match.offeredAt ?? null, decidedAt: match.decidedAt ?? null };
+}
+
+// Older records only had a full name. Treat the last word as the surname.
+function splitName(name: string): { surname: string; givenNames: string } {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return { surname: words[0] ?? "", givenNames: "" };
+  return { surname: words[words.length - 1], givenNames: words.slice(0, -1).join(" ") };
 }
 
 export async function listDonors(): Promise<Donor[]> {
@@ -155,13 +205,13 @@ export async function saveDonor(donor: Donor): Promise<void> {
     document.hospital = donor.hospital;
     document.causeOfDeath = donor.causeOfDeath;
     document.donationPathway = donor.circulatoryDeath ? "DCD" : "DBD";
-    document.donorBlood = donor.bloodType;
+    document.donorBlood = bloodLabel(donor);
   }
   persist();
 }
 
 export async function saveRecipient(recipient: Recipient): Promise<void> {
-  load().recipients[recipient.id] = clone({ ...recipient, active: recipient.outcome === "waiting" });
+  load().recipients[recipient.id] = clone(normalizeRecipient(recipient));
   persist();
 }
 
@@ -274,6 +324,11 @@ export function asOrgan(value: string): OrganId {
 export function asBlood(value: string): BloodType {
   if (value === "O" || value === "A" || value === "B" || value === "AB") return value;
   throw new Error("Blood group is not valid.");
+}
+
+export function asSerology(value: string): SerologyResult {
+  if (value === "pos" || value === "neg" || value === "nd") return value;
+  throw new Error("Serology result must be positive, negative, or not done.");
 }
 
 export function asCluster(value: string): Cluster {

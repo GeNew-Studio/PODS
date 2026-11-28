@@ -1,5 +1,5 @@
 import { bmi, flag, num } from "@/lib/format";
-import { IMPLANT_HOSPITAL } from "@/lib/constants";
+import { IMPLANT_HOSPITAL, bloodLabel } from "@/lib/constants";
 import { aboIdentical, virtualCrossmatch } from "@/lib/scoring/abo";
 import { blockedResult, factor, tally } from "@/lib/scoring/factors";
 import { sharedDonorGates, sharedPairGates } from "@/lib/scoring/gates";
@@ -78,7 +78,7 @@ export const lungRecipientFields: FieldDef[] = [
   },
   { key: "previousChestSurgery", label: "Previous chest surgery", type: "boolean" },
   { key: "smokingAbstinent", label: "Abstinent from smoking", type: "boolean" },
-  { key: "cmvPositive", label: "CMV positive", type: "boolean" },
+  // Recipient CMV comes from the CMV IgG result in the Serology section.
 ];
 
 export const lungDonorDefaults: Profile = {
@@ -354,8 +354,8 @@ export function evaluateLung(donor: Donor, recipient: Recipient): ScoreResult {
       "compatibility",
       "abo",
       "ABO",
-      donor.bloodType,
-      recipient.bloodType,
+      bloodLabel(donor),
+      bloodLabel(recipient),
       identical ? "Identical blood groups score 8." : "Compatible but not identical blood groups score 5.",
       identical ? 8 : 5,
       8,

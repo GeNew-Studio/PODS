@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import {
-  BLOOD_TYPES,
+  BLOOD_GROUPS,
   CAUSES_OF_DEATH,
   CLUSTERS,
   DCD_NOTE,
@@ -12,13 +12,27 @@ import {
   OUTCOMES,
   PATHWAY_LABELS,
   PERFUSION_DEVICES,
+  SEROLOGY_RESULTS,
+  SEROLOGY_TESTS,
+  bloodLabel,
   causePathway,
+  isHistorical,
   pathwayOf,
 } from "@/lib/constants";
 import { HOSPITALS, PRIVATE_HOSPITAL_NOTE, findHospital } from "@/lib/hospitals";
-import { bmi } from "@/lib/format";
+import { bmi, todayIso } from "@/lib/format";
 import { listOrgans } from "@/lib/organs/registry";
-import type { ActionState, DonationPathway, Donor, FieldDef, OrganId, Profile, Recipient } from "@/lib/types";
+import type {
+  ActionState,
+  DonationPathway,
+  Donor,
+  FieldDef,
+  OrganId,
+  OutcomeStatus,
+  Profile,
+  Recipient,
+  SerologyResult,
+} from "@/lib/types";
 
 const input = "mt-1 w-full rounded border border-[#d5e0de] bg-white px-2 py-1.5 text-sm";
 const organs = listOrgans();
@@ -71,13 +85,7 @@ export function DonorForm({ action, donor }: { action: DonorAction; donor?: Dono
             <option value="female">Female</option>
           </select>
         </Label>
-        <Label text="Blood group">
-          <select name="bloodType" defaultValue={donor?.bloodType ?? "O"} className={input}>
-            {BLOOD_TYPES.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </Label>
+        <BloodGroupField value={donor ? bloodLabel(donor) : undefined} />
         <EthnicityField value={donor?.ethnicity} />
       </Section>
       <Section title="Clinical background">
@@ -217,8 +225,11 @@ export function RecipientForm({ action, recipient }: { action: DonorAction; reci
             ))}
           </select>
         </Label>
-        <Label text="Name">
-          <input name="name" required defaultValue={recipient?.name ?? ""} className={input} />
+        <Label text="Surname" help="Listed first on the registry, for example YONG.">
+          <input name="surname" required defaultValue={recipient?.surname ?? ""} className={input} />
+        </Label>
+        <Label text="Given names" help="For example WAI HUNG.">
+          <input name="givenNames" required defaultValue={recipient?.givenNames ?? ""} className={input} />
         </Label>
         <Label text="Sex">
           <select name="sex" defaultValue={recipient?.sex ?? "male"} className={input}>
@@ -226,23 +237,48 @@ export function RecipientForm({ action, recipient }: { action: DonorAction; reci
             <option value="female">Female</option>
           </select>
         </Label>
-        <Label text="Blood group">
-          <select name="bloodType" defaultValue={recipient?.bloodType ?? "O"} className={input}>
-            {BLOOD_TYPES.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
+        <Label text="HKID" help="Hong Kong Identity Card number, for example A123456(3). The check digit is validated.">
+          <input name="hkid" required defaultValue={recipient?.hkid ?? ""} placeholder="A123456(3)" className={input} />
         </Label>
+        <BloodGroupField value={recipient ? bloodLabel(recipient) : undefined} />
         <EthnicityField value={recipient?.ethnicity} />
-        <Label text="Outcome status" help="Only patients marked Active - waiting are included in a new match.">
-          <select name="outcome" defaultValue={recipient?.outcome ?? "waiting"} className={input}>
-            {OUTCOMES.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+      </Section>
+      <Section title="Registry status">
+        <Label text="Registration date" help="Date the patient was registered with the transplant registry.">
+          <input name="registrationDate" type="date" required max={todayIso()} defaultValue={recipient?.registrationDate ?? todayIso()} className={input} />
         </Label>
+        <Label text="On list date" help="Date the patient went on the active waiting list. Waiting time is counted from this date.">
+          <input name="onListDate" type="date" required max={todayIso()} defaultValue={recipient?.onListDate ?? todayIso()} className={input} />
+        </Label>
+        <OutcomeFields recipient={recipient} />
+      </Section>
+      <Section title="Serology and antibodies">
+        {SEROLOGY_TESTS.map((test) => (
+          <Label key={test.key} text={test.label}>
+            <select name={`sero_${test.key}`} defaultValue={recipient?.serology[test.key] ?? "nd"} className={input}>
+              {SEROLOGY_RESULTS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </Label>
+        ))}
+        <Label text="Anti-HBs titre (mIU/mL)" help="Optional. Leave blank if not reported.">
+          <input
+            name="sero_antiHbsTitre"
+            type="number"
+            min={0}
+            max={100000}
+            step={1}
+            defaultValue={recipient?.serology.antiHbsTitre ?? ""}
+            className={input}
+          />
+        </Label>
+        <Label text="cPRA (%)">
+          <input name="cpra" type="number" min={0} max={100} required defaultValue={recipient?.cpra ?? 0} className={input} />
+        </Label>
+        <DsaFields recipient={recipient} />
       </Section>
       <Section title="Clinical background">
         <Label text="HLA antigens">
@@ -252,9 +288,6 @@ export function RecipientForm({ action, recipient }: { action: DonorAction; reci
           <input name="unacceptable" defaultValue={recipient?.unacceptableAntigens.join(", ") ?? ""} className={input} />
         </Label>
         <Check name="hlaComplete" label="HLA typing and antibody screen are complete" defaultChecked={recipient?.hlaComplete ?? true} />
-        <Label text="cPRA">
-          <input name="cpra" type="number" min={0} max={100} required defaultValue={recipient?.cpra ?? 0} className={input} />
-        </Label>
         <Label text="Cancer status">
           <select name="cancerStatus" defaultValue={recipient?.cancerStatus ?? "none"} className={input}>
             <option value="none">None</option>
@@ -285,9 +318,6 @@ export function RecipientForm({ action, recipient }: { action: DonorAction; reci
         <Label text="Weight (kg)">
           <input name="weightKg" type="number" required min={20} max={250} defaultValue={recipient?.weightKg ?? 70} className={input} />
         </Label>
-        <Label text="Days on the waiting list">
-          <input name="daysWaiting" type="number" required min={0} max={5000} defaultValue={recipient?.daysWaiting ?? 0} className={input} />
-        </Label>
         <Label text="Listing hospital">
           <input
             key={organ}
@@ -315,6 +345,85 @@ export function RecipientForm({ action, recipient }: { action: DonorAction; reci
         {pending ? "Saving…" : "Save patient"}
       </button>
     </form>
+  );
+}
+
+function BloodGroupField({ value }: { value?: string }) {
+  return (
+    <Label text="Blood group" help="ABO group with Rhesus (D) status.">
+      <select name="bloodGroup" defaultValue={value ?? "O+"} className={input}>
+        {BLOOD_GROUPS.map((item) => (
+          <option key={item} value={item}>
+            {item}
+          </option>
+        ))}
+      </select>
+    </Label>
+  );
+}
+
+function OutcomeFields({ recipient }: { recipient?: Recipient }) {
+  const [outcome, setOutcome] = useState<OutcomeStatus>(recipient?.outcome ?? "waiting");
+  const historical = isHistorical(outcome);
+  return (
+    <>
+      <Label
+        text="Outcome status"
+        help="Active and Suspended stay on the active list. Any other outcome moves the patient to the Historical list. Only Active - waiting is matched."
+      >
+        <select name="outcome" value={outcome} onChange={(event) => setOutcome(event.target.value as OutcomeStatus)} className={input}>
+          {OUTCOMES.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </Label>
+      {historical ? (
+        <>
+          <Label text="Date removed from the active list">
+            <input
+              name="removedDate"
+              type="date"
+              required
+              max={todayIso()}
+              defaultValue={recipient?.removedDate ?? todayIso()}
+              className={input}
+            />
+          </Label>
+          <Label text="Reason for removal" help="For example cause of death, or the clinical change that made the patient unfit or no longer in need.">
+            <textarea name="removalReason" required defaultValue={recipient?.removalReason ?? ""} className={`${input} min-h-16`} />
+          </Label>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function DsaFields({ recipient }: { recipient?: Recipient }) {
+  const [dsa, setDsa] = useState<SerologyResult>(recipient?.donorSpecificAntibody ?? "nd");
+  return (
+    <>
+      <Label text="Donor specific antibody">
+        <select
+          name="donorSpecificAntibody"
+          value={dsa}
+          onChange={(event) => setDsa(event.target.value as SerologyResult)}
+          className={input}
+        >
+          {SEROLOGY_RESULTS.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </Label>
+      {dsa === "pos" ? (
+        <Label text="DSA specificity" help="For example DQ7 or A2.">
+          <input name="dsaDetail" defaultValue={recipient?.dsaDetail ?? ""} className={input} />
+        </Label>
+      ) : null}
+    </>
   );
 }
 
@@ -447,6 +556,13 @@ function ProfileField({ field, value }: { field: FieldDef; value: Profile[string
             </option>
           ))}
         </select>
+      </Label>
+    );
+  }
+  if (field.type === "date") {
+    return (
+      <Label text={field.label} help={field.help}>
+        <input name={`p_${field.key}`} type="date" max={todayIso()} defaultValue={value == null ? "" : String(value)} className={input} />
       </Label>
     );
   }

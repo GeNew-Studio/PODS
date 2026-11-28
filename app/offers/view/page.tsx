@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Missing, Modal, PathwayBadge, PrivateBadge } from "@/components/ui";
 import { openConsent, saveDecision } from "@/lib/actions";
-import { ethnicityLabel, pathwayOf } from "@/lib/constants";
+import { bloodLabel, ethnicityLabel, pathwayOf } from "@/lib/constants";
 import { useData, useNavigateAction } from "@/lib/client";
 import { getDonor, getMatch, getRecipient } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
@@ -120,7 +120,7 @@ function OfferDetail() {
               <Row label="Donor" value={match.donorName} />
               {donor ? (
                 <>
-                  <Row label="Blood group" value={donor.bloodType} />
+                  <Row label="Blood group" value={bloodLabel(donor)} />
                   <Row label="Age and sex" value={`${donor.age}, ${donor.sex}`} />
                   <Row label="Ethnicity" value={ethnicityLabel(donor.ethnicity)} />
                   <Row
@@ -146,7 +146,8 @@ function OfferDetail() {
               <Row label="Patient" value={row.recipientName} strong />
               {recipient ? (
                 <>
-                  <Row label="Blood group" value={recipient.bloodType} />
+                  <Row label="HKID" value={recipient.hkid || "Not recorded"} />
+                  <Row label="Blood group" value={bloodLabel(recipient)} />
                   <Row label="Age and sex" value={`${recipient.age}, ${recipient.sex}`} />
                   <Row label="Primary diagnosis" value={organModule.diagnosis(recipient)} />
                 </>

@@ -9,14 +9,8 @@ const nextConfig: NextConfig = {
   basePath,
   trailingSlash: true,
   images: { unoptimized: true },
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
+  // Tailwind is compiled by postcss.config.mjs, which both bundlers read. A Turbopack-only CSS rule
+  // here would run Tailwind a second time, so there is none.
 };
 
 export default nextConfig;

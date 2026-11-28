@@ -1,5 +1,5 @@
-import { bmi, num, flag } from "@/lib/format";
-import { IMPLANT_HOSPITAL } from "@/lib/constants";
+import { bmi, flag, formatDate, num } from "@/lib/format";
+import { IMPLANT_HOSPITAL, bloodLabel } from "@/lib/constants";
 import { aboIdentical, virtualCrossmatch } from "@/lib/scoring/abo";
 import { blockedResult, factor, tally } from "@/lib/scoring/factors";
 import { sharedDonorGates, sharedPairGates } from "@/lib/scoring/gates";
@@ -111,7 +111,41 @@ export const heartRecipientFields: FieldDef[] = [
   { key: "maxDonorKg", label: "Maximum donor weight", type: "number", unit: "kg", min: 0, step: 1, help: "0 means no limit." },
   { key: "redoSternotomy", label: "Redo sternotomy expected", type: "boolean" },
   { key: "vadExplant", label: "VAD explant expected", type: "boolean" },
+  // Right heart catheter haemodynamics, as listed on the HA Heart Transplant Registry waiting list.
+  { key: "lastCathDate", label: "Last cath date", type: "date", help: "Date of the most recent right heart catheter study." },
+  { key: "paSysBaseline", label: "PA systolic, baseline", type: "number", unit: "mmHg", min: 0, max: 150, step: 1 },
+  { key: "paDiaBaseline", label: "PA diastolic, baseline", type: "number", unit: "mmHg", min: 0, max: 100, step: 1 },
+  { key: "paMeanBaseline", label: "PA mean, baseline", type: "number", unit: "mmHg", min: 0, max: 120, step: 1 },
+  {
+    key: "paSysNipride",
+    label: "PA systolic, on Nipride",
+    type: "number",
+    unit: "mmHg",
+    min: 0,
+    max: 150,
+    step: 1,
+    help: "After sodium nitroprusside (Nipride) vasodilator challenge. Leave blank if not done.",
+  },
+  { key: "paDiaNipride", label: "PA diastolic, on Nipride", type: "number", unit: "mmHg", min: 0, max: 100, step: 1 },
+  { key: "paMeanNipride", label: "PA mean, on Nipride", type: "number", unit: "mmHg", min: 0, max: 120, step: 1 },
+  { key: "pvrBaseline", label: "PVR, baseline", type: "number", unit: "Wood units", min: 0, max: 20, step: 0.01 },
+  { key: "pvrNipride", label: "PVR, on Nipride", type: "number", unit: "Wood units", min: 0, max: 20, step: 0.01, help: "Leave blank if not done." },
 ];
+
+// PA pressures as "systolic/diastolic mean" mmHg, written as on the HA registry (e.g. 25/9 15). Blank or 0 means not recorded.
+export function heartHaemodynamics(recipient: Recipient) {
+  const p = recipient.profile;
+  const pa = (sys: unknown, dia: unknown, mean: unknown) =>
+    num(sys) || num(dia) || num(mean) ? `${num(sys) || "?"}/${num(dia) || "?"} ${num(mean) || "?"}` : "—";
+  const pvr = (value: unknown) => (num(value) ? num(value).toFixed(2) : "—");
+  return {
+    lastCathDate: String(p.lastCathDate ?? ""),
+    paBaseline: pa(p.paSysBaseline, p.paDiaBaseline, p.paMeanBaseline),
+    paNipride: pa(p.paSysNipride, p.paDiaNipride, p.paMeanNipride),
+    pvrBaseline: pvr(p.pvrBaseline),
+    pvrNipride: pvr(p.pvrNipride),
+  };
+}
 
 export const heartDonorDefaults: Profile = {
   lvef: 60,
@@ -133,6 +167,15 @@ export const heartRecipientDefaults: Profile = {
   maxDonorKg: 0,
   redoSternotomy: false,
   vadExplant: false,
+  lastCathDate: "",
+  paSysBaseline: 0,
+  paDiaBaseline: 0,
+  paMeanBaseline: 0,
+  paSysNipride: 0,
+  paDiaNipride: 0,
+  paMeanNipride: 0,
+  pvrBaseline: 0,
+  pvrNipride: 0,
 };
 
 type HeartDonorProfile = {
@@ -428,8 +471,8 @@ export function evaluateHeart(donor: Donor, recipient: Recipient): ScoreResult {
       "compatibility",
       "abo",
       "ABO",
-      donor.bloodType,
-      recipient.bloodType,
+      bloodLabel(donor),
+      bloodLabel(recipient),
       identical ? "Identical blood groups score 8." : "Compatible but not identical blood groups score 4.",
       identical ? 8 : 4,
       8,
@@ -575,6 +618,7 @@ export const heartModule: OrganModule = {
   },
   summariseRecipient(recipient) {
     const profile = readHeartRecipient(recipient.profile);
+    const haemo = heartHaemodynamics(recipient);
     return [
       { label: "NHS scheme", value: HEART_CATEGORIES.find((item) => item.value === profile.category)?.label ?? profile.category },
       { label: "Patient category", value: heartPatientCategory(recipient).replace("_", " ") },
@@ -588,6 +632,9 @@ export const heartModule: OrganModule = {
       { label: "Redo sternotomy", value: profile.redoSternotomy ? "Yes" : "No" },
       { label: "VAD explant", value: profile.vadExplant ? "Yes" : "No" },
       { label: "Primary diagnosis", value: heartDiagnosis(recipient) },
+      { label: "Last cath date", value: formatDate(haemo.lastCathDate) },
+      { label: "PA (systolic/diastolic mean, mmHg)", value: `Baseline ${haemo.paBaseline}; Nipride ${haemo.paNipride}` },
+      { label: "PVR (Wood units)", value: `Baseline ${haemo.pvrBaseline}; Nipride ${haemo.pvrNipride}` },
     ];
   },
   urgency(recipient) {

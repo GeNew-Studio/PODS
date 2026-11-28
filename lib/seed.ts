@@ -1,5 +1,7 @@
+import { isHistorical } from "@/lib/constants";
+import { addDays, hkidCheckDigit, todayIso } from "@/lib/format";
 import { liverRecipientDefaults } from "@/lib/organs/liver";
-import type { Donor, Profile, Recipient } from "@/lib/types";
+import type { Donor, Profile, Recipient, Serology, SerologyResult } from "@/lib/types";
 
 function liverProfile(diagnosis: string, values: Profile): Profile {
   return { ...liverRecipientDefaults, diagnosis, ...values };
@@ -34,8 +36,66 @@ function donor(partial: Partial<Donor> & Pick<Donor, "id" | "organ" | "name" | "
     primaryBrainTumour: false,
     hepatitisCarrier: false,
     highDoseSteroids: false,
+    rhesus: "pos",
     status: "offered",
     ...partial,
+  };
+}
+
+// Stable pseudo-random number in [0, 1) from a record id and a salt, so sample data is the same on every load.
+function seeded(id: string, salt: string): number {
+  let hash = 2166136261;
+  for (const char of `${id}:${salt}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return ((hash >>> 0) % 100000) / 100000;
+}
+
+function pick(id: string, salt: string, positiveRate: number): SerologyResult {
+  return seeded(id, salt) < positiveRate ? "pos" : "neg";
+}
+
+// Sample HKID with a valid check digit. Fictional, generated from the record id.
+function sampleHkid(id: string): string {
+  const letters = "ACDEGHKPRVYZ";
+  const letter = letters[Math.floor(seeded(id, "hkid-letter") * letters.length)];
+  const digits = String(Math.floor(seeded(id, "hkid-digits") * 900000) + 100000);
+  return `${letter}${digits}(${hkidCheckDigit(letter, digits)})`;
+}
+
+// Typical adult seroprevalence in Hong Kong, used only to make the sample list realistic.
+function sampleSerology(id: string, profile: Profile): Serology {
+  const hbsag = profile.hbsAgPositive === true ? "pos" : "hbsAgPositive" in profile ? "neg" : pick(id, "hbsag", 0.07);
+  const antiHbc = hbsag === "pos" ? "pos" : pick(id, "antihbc", 0.35);
+  const antiHbs = hbsag === "pos" ? "neg" : pick(id, "antihbs", 0.6);
+  return {
+    hbsag,
+    antiHcv: pick(id, "hcv", 0.02),
+    antiHiv: "neg",
+    cmvIgg: profile.cmvPositive === true ? "pos" : profile.cmvPositive === false ? "neg" : pick(id, "cmv", 0.9),
+    ebvIgg: pick(id, "ebv", 0.95),
+    antiHbs,
+    antiHbsTitre: antiHbs === "pos" ? Math.round(10 + seeded(id, "titre") * 900) : null,
+    antiHbc,
+    hbeag: hbsag === "pos" ? pick(id, "hbeag", 0.2) : "neg",
+  };
+}
+
+function sampleHaemodynamics(id: string, onListDate: string): Profile {
+  const sys = Math.round(28 + seeded(id, "pas") * 30);
+  const dia = Math.round(sys * (0.35 + seeded(id, "pad") * 0.15));
+  const mean = Math.round((sys + 2 * dia) / 3);
+  const pvr = Math.round((1 + seeded(id, "pvr") * 3.2) * 100) / 100;
+  // Vasodilator challenge is done when baseline PVR is raised (over 2.5 Wood units).
+  const challenge = pvr > 2.5;
+  return {
+    lastCathDate: addDays(onListDate, -Math.round(5 + seeded(id, "cath") * 25)),
+    paSysBaseline: sys,
+    paDiaBaseline: dia,
+    paMeanBaseline: mean,
+    paSysNipride: challenge ? sys - 8 : 0,
+    paDiaNipride: challenge ? dia - 3 : 0,
+    paMeanNipride: challenge ? mean - 5 : 0,
+    pvrBaseline: pvr,
+    pvrNipride: challenge ? Math.round(pvr * 0.6 * 100) / 100 : 0,
   };
 }
 
@@ -43,24 +103,46 @@ function recipient(
   partial: Partial<Recipient> &
     Pick<Recipient, "id" | "organ" | "name" | "bloodType" | "hospital" | "cluster" | "profile" | "clinicalBackground">,
 ): Recipient {
+  const today = todayIso();
+  const outcome = partial.outcome ?? "waiting";
+  const daysWaiting = partial.daysWaiting ?? 60;
+  // Historical samples left the list a few weeks ago.
+  const removedDate = isHistorical(outcome) ? addDays(today, -21) : null;
+  const onListDate = addDays(removedDate ?? today, -daysWaiting);
+  const registrationDate = addDays(onListDate, -Math.round(7 + seeded(partial.id, "reg") * 40));
+  const profile =
+    partial.organ === "heart" ? { ...sampleHaemodynamics(partial.id, onListDate), ...partial.profile } : partial.profile;
+  const words = partial.name.split(" ");
   return {
+    surname: words[words.length - 1],
+    givenNames: words.slice(0, -1).join(" "),
     sex: "male",
     ethnicity: "chinese",
     age: 45,
     heightCm: 172,
     weightKg: 70,
+    rhesus: "pos",
+    hkid: sampleHkid(partial.id),
     hlaAntigens: ["A2", "B44", "DR4"],
     unacceptableAntigens: [],
     hlaComplete: true,
     cpra: 8,
-    daysWaiting: 60,
+    serology: sampleSerology(partial.id, partial.profile),
+    donorSpecificAntibody: "neg",
+    dsaDetail: "",
+    registrationDate,
+    onListDate,
+    removedDate,
+    removalReason: "",
     cancerStatus: "none",
     kidneyDisease: false,
     liverDisease: false,
     functionalStatus: "good",
-    outcome: "waiting",
-    active: true,
+    active: outcome === "waiting",
     ...partial,
+    outcome,
+    daysWaiting,
+    profile,
   };
 }
 
@@ -100,6 +182,7 @@ export function sampleDonors(): Donor[] {
       heightCm: 172,
       weightKg: 78,
       bloodType: "A",
+      rhesus: "neg",
       hlaAntigens: ["A1", "B8", "DR17"],
       causeOfDeath: "Hypoxic-ischaemic brain injury after cardiac arrest",
       hospital: "Prince of Wales Hospital",
@@ -349,6 +432,8 @@ export function sampleRecipients(): Recipient[] {
       weightKg: 58,
       bloodType: "O",
       cpra: 88,
+      donorSpecificAntibody: "pos",
+      dsaDetail: "DQ7 (weak, MFI 1,800)",
       daysWaiting: 40,
       hospital: "Grantham Hospital",
       cluster: "Hong Kong West",
@@ -482,6 +567,7 @@ export function sampleRecipients(): Recipient[] {
       heightCm: 162,
       weightKg: 70,
       bloodType: "AB",
+      rhesus: "neg",
       unacceptableAntigens: ["A1", "A2"],
       daysWaiting: 140,
       hospital: "Grantham Hospital",
@@ -597,6 +683,7 @@ export function sampleRecipients(): Recipient[] {
       heightCm: 162,
       weightKg: 58,
       bloodType: "B",
+      rhesus: "neg",
       daysWaiting: 100,
       hospital: "Grantham Hospital",
       cluster: "Kowloon West",
@@ -954,6 +1041,22 @@ export function sampleRecipients(): Recipient[] {
       profile: liverProfile("pbc", { bilirubinUmol: 100, inr: 1.5, creatinineUmol: 70, sodium: 134, albuminGL: 30 }),
     }),
     recipient({
+      id: "r-h-victor",
+      organ: "heart",
+      name: "Victor Leung",
+      age: 61,
+      heightCm: 170,
+      weightKg: 66,
+      bloodType: "B",
+      daysWaiting: 160,
+      hospital: "Grantham Hospital",
+      cluster: "Hong Kong West",
+      clinicalBackground: "Ischaemic cardiomyopathy. Removed from the list after multi-organ failure.",
+      outcome: "removed_deteriorated",
+      removalReason: "Too unwell for transplant. Progressive multi-organ failure with irreversible renal and hepatic dysfunction.",
+      profile: { diagnosis: "icm", nhsCategory: "U-21", redoSternotomy: false, vadExplant: false },
+    }),
+    recipient({
       id: "r-v-peter",
       organ: "liver",
       name: "Peter Ho",
@@ -983,6 +1086,7 @@ export function sampleRecipients(): Recipient[] {
       cluster: "Kowloon East",
       clinicalBackground: "Hepatitis B cirrhosis. Died while waiting. Kept as an outcome record.",
       outcome: "died_waiting",
+      removalReason: "Died while waiting. Hepatorenal syndrome with sepsis.",
       active: false,
       profile: liverProfile("hbv_cirrhosis", {
         bilirubinUmol: 310,
