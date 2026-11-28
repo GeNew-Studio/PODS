@@ -8,6 +8,7 @@ const links = [
   { href: "/donors", label: "Donors" },
   { href: "/waitlist", label: "Waiting list" },
   { href: "/history", label: "History" },
+  { href: "/logistics", label: "Logistics" },
   { href: "/documents", label: "Documents" },
 ];
 

@@ -13,7 +13,9 @@ import {
   asOutcome,
   asPerfusion,
   asSerology,
+  deleteTransport,
   findRecipientConsent,
+  findTransportForMatch,
   getDocument,
   getDonor,
   getMatch,
@@ -290,6 +292,11 @@ export async function saveDecision(formData: FormData): Promise<string> {
   match.decisionStatus = decision;
   match.decisionNote = note;
   await saveMatch(match);
+  // A transport job belongs to an accepted offer only.
+  if (decision !== "accepted") {
+    const job = await findTransportForMatch(id);
+    if (job) await deleteTransport(job.id);
+  }
   if (donor) {
     donor.status = decision === "accepted" ? "accepted" : "offered";
     await writeDonor(donor);

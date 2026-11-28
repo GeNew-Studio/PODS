@@ -211,6 +211,11 @@ function OfferDetail() {
           <button className="rounded border border-[#0c6b66] bg-white px-4 py-2 font-medium text-[#0c6b66]">Recipient consent form</button>
         </form>
         {status === "accepted" ? (
+          <Link href={`/logistics/view?match=${match.id}`} className="rounded bg-[#0c6b66] px-4 py-2 font-medium text-white">
+            Plan transport
+          </Link>
+        ) : null}
+        {status === "accepted" ? (
           <Link href="/waitlist" className="rounded border border-[#d5e0de] bg-white px-4 py-2">
             Waiting list
           </Link>

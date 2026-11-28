@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { TransportStatus } from "@/lib/logistics";
 import type { Factor, FactorGroup } from "@/lib/types";
 
 export function PageIntro({
@@ -174,4 +175,11 @@ export function Modal({
       </div>
     </div>
   );
+}
+
+export function TransportStatusPill({ status }: { status: TransportStatus }) {
+  const tone =
+    status === "delivered" ? "bg-emerald-100 text-emerald-900" : status === "en_route" ? "bg-red-100 text-red-900" : "bg-[#eef3f2] text-[#143331]";
+  const text = status === "delivered" ? "Delivered" : status === "en_route" ? "En route" : "Planned";
+  return <span className={`rounded px-2 py-1 text-xs font-semibold uppercase tracking-wide ${tone}`}>{text}</span>;
 }

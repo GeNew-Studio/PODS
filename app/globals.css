@@ -20,3 +20,9 @@ select,
 textarea {
   accent-color: var(--teal);
 }
+
+/* Tailwind's preflight caps images at 100% width, which breaks Leaflet map tiles. */
+.leaflet-container img {
+  max-width: none !important;
+  max-height: none !important;
+}

@@ -1,6 +1,7 @@
 import { demoSignature, donorDocuments } from "@/lib/documents";
 import { EMPTY_SEROLOGY, bloodLabel, isHistorical } from "@/lib/constants";
 import { addDays, daysBetween, isIsoDate, round1, todayIso } from "@/lib/format";
+import type { TransportJob } from "@/lib/logistics";
 import { sampleDonors, sampleRecipients } from "@/lib/seed";
 import type {
   AlcoholUse,
@@ -31,6 +32,7 @@ type Store = {
   recipients: Record<string, Recipient>;
   matches: Record<string, MatchRecord>;
   documents: Record<string, ClinicalDocument>;
+  transports: Record<string, TransportJob>;
 };
 
 // v4: Rhesus status, HKID, serology, registry dates, and the historical list (HA registry format).
@@ -41,7 +43,7 @@ export const CHANGE_EVENT = "pods-change";
 let memory: Store | null = null;
 
 function emptyStore(): Store {
-  return { donors: {}, recipients: {}, matches: {}, documents: {} };
+  return { donors: {}, recipients: {}, matches: {}, documents: {}, transports: {} };
 }
 
 function sampleStore(): Store {
@@ -265,6 +267,31 @@ export async function findRecipientConsent(matchId: string, recipientId: string)
       (item) => item.kind === "recipient_consent" && item.matchId === matchId && item.recipientId === recipientId,
     ) ?? null
   );
+}
+
+export async function listTransports(): Promise<TransportJob[]> {
+  return Object.values(load().transports)
+    .map((item) => clone(item))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function getTransport(id: string): Promise<TransportJob | null> {
+  const item = load().transports[id];
+  return item ? clone(item) : null;
+}
+
+export async function findTransportForMatch(matchId: string): Promise<TransportJob | null> {
+  return Object.values(load().transports).find((item) => item.matchId === matchId) ?? null;
+}
+
+export async function saveTransport(job: TransportJob): Promise<void> {
+  load().transports[job.id] = clone(job);
+  persist();
+}
+
+export async function deleteTransport(id: string): Promise<void> {
+  delete load().transports[id];
+  persist();
 }
 
 // Signed copies can be too large for localStorage, so they are kept in IndexedDB.
