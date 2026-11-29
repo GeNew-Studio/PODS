@@ -5,9 +5,9 @@ import { Suspense, useEffect, useState } from "react";
 import { ClusterLegend, TransportMap, type MapVehicle } from "@/components/TransportMap";
 import { ClockBadge, PageIntro, Panel, TransportStatusPill } from "@/components/ui";
 import { useData } from "@/lib/client";
-import { listMatches, listTransports } from "@/lib/db";
+import { listMatches, listTransports, saveTransport } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
-import { allHospitals, formatMinutes, modeLabel, positionAt, simMinutes } from "@/lib/logistics";
+import { allHospitals, awaitingReceipt, formatMinutes, hasArrived, modeLabel, positionAt, settleJob, simMinutes } from "@/lib/logistics";
 import { getOrgan } from "@/lib/organs/registry";
 
 export default function LogisticsPage() {
@@ -25,6 +25,11 @@ function Logistics() {
     const timer = window.setInterval(() => setNow(Date.now()), 2000);
     return () => window.clearInterval(timer);
   }, []);
+  const arrivedJob = data?.[1].find((job) => hasArrived(job, now));
+  useEffect(() => {
+    // A shipment that reaches theatre while this list is open is recorded as delivered.
+    if (arrivedJob) saveTransport(settleJob(arrivedJob, Date.now()));
+  }, [arrivedJob]);
   if (!data) return <p className="mx-auto max-w-6xl px-4 py-6 text-sm">Loading logistics…</p>;
   const [matches, jobs] = data;
   const withJob = new Set(jobs.map((job) => job.matchId));
@@ -114,7 +119,7 @@ function Logistics() {
                       </td>
                       <td className="py-2 pr-3">{job.originName}</td>
                       <td className="py-2 pr-3">{modeLabel(job.plan.mode)}</td>
-                      <td className="py-2 pr-3 font-mono">{job.status === "delivered" ? "Arrived" : formatMinutes(job.plan.minutes - minutes)}</td>
+                      <td className="py-2 pr-3 font-mono">{job.status === "delivered" ? "Arrived" : awaitingReceipt(job, now) ? "Awaiting receipt" : formatMinutes(job.plan.minutes - minutes)}</td>
                       <td className="py-2 pr-3">
                         <ClockBadge tone={tone}>
                           {cold.toFixed(1)} / {job.coldLimitHours} h

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Panel } from "@/components/ui";
-import { haversineKm, type LatLng, type TransportJob } from "@/lib/logistics";
+import { haversineKm, needsReceipt, type LatLng, type TransportJob } from "@/lib/logistics";
 import { MILESTONE_LABELS, TRACKING_ASSUMPTIONS, buildEvents, cachedStreet, lookupStreet, scenarioTime, type TrackEvent } from "@/lib/tracking";
 
 function clockText(date: Date | null): string {
@@ -67,23 +67,45 @@ export function ShipmentTimeline({
   minutes,
   at,
   air,
+  nowMs,
 }: {
   job: TransportJob;
   minutes: number;
   at: LatLng;
   air: boolean;
+  // Wall-clock time of this render, from the parent's ticking clock.
+  nowMs: number;
 }) {
   const delivered = job.status === "delivered";
-  const now = delivered ? job.plan.minutes : minutes;
+  const moving = job.status === "en_route" && minutes < job.plan.minutes;
+  // After delivery the organ's clock stops, but the samples are still at the lab, so their
+  // clock keeps running at the same simulation speed from the moment of arrival.
+  const sinceDelivery = delivered && job.deliveredAt ? Math.max(0, ((nowMs - new Date(job.deliveredAt).getTime()) / 60000) * job.speed) : 0;
+  const clock = delivered ? job.plan.minutes + sinceDelivery : minutes;
   const events = buildEvents(job);
-  // When the organ is marked delivered early, the sample track is shown as done too.
-  const done = (event: TrackEvent) => delivered || event.at <= now;
+  // A shipment marked delivered early has finished every organ step.
+  // An in-hospital transfer has not arrived until the theatre team confirms receipt.
+  const holdArrival = needsReceipt(job) && !delivered;
+  const done = (event: TrackEvent) =>
+    (delivered && event.track === "organ") || (event.at <= clock && !(holdArrival && event.milestone === "arrived"));
   const milestones = events.filter((event) => event.milestone);
-  const live = useLiveStreet(at, job.status === "en_route");
+  const live = useLiveStreet(at, moving);
   const past = events.filter(done).reverse();
   const next = events.find((event) => !done(event));
   const currentIndex = milestones.reduce((last, event, index) => (done(event) ? index : last), -1);
   const share = milestones.length > 1 ? Math.max(0, currentIndex) / (milestones.length - 1) : 1;
+  const arrived = delivered || (!holdArrival && minutes >= job.plan.minutes);
+  const awaitingTeam = holdArrival && minutes >= job.plan.minutes;
+  const summary = awaitingTeam
+    ? { tone: "border-amber-200 bg-amber-50 text-amber-950", text: "Organ box is at the theatre. Waiting for the theatre team to confirm receipt." }
+    : !next
+    ? { tone: "border-emerald-200 bg-emerald-50 text-emerald-900", text: "Shipment complete. The organ is in theatre and the crossmatch has been reported." }
+    : arrived
+      ? {
+          tone: "border-amber-200 bg-amber-50 text-amber-950",
+          text: `Organ delivered. Waiting for the HLA laboratory: ${next.title.toLowerCase()} expected at ${clockText(scenarioTime(job, next.at))}.`,
+        }
+      : null;
 
   return (
     <Panel title="Shipment tracking">
@@ -98,7 +120,7 @@ export function ShipmentTimeline({
         <ol className="relative flex justify-between">
           {milestones.map((event, index) => {
             const reached = done(event);
-            const current = index === currentIndex && !delivered;
+            const current = index === currentIndex && Boolean(next);
             return (
               <li key={event.milestone} className="flex w-20 flex-col items-center text-center sm:w-28">
                 <span
@@ -118,7 +140,9 @@ export function ShipmentTimeline({
         </ol>
       </div>
 
-      {job.status === "en_route" ? (
+      {summary ? <p className={`mb-4 rounded border px-3 py-2 text-sm font-medium ${summary.tone}`}>{summary.text}</p> : null}
+
+      {moving ? (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-red-900">Organ now</p>
           <p className="font-medium text-[#143331]">
@@ -133,7 +157,7 @@ export function ShipmentTimeline({
       ) : null}
 
       <ol className="relative space-y-0 border-l-2 border-[#e3ebe9] pl-5">
-        {next && !delivered ? <EventRow job={job} event={next} upcoming /> : null}
+        {next ? <EventRow job={job} event={next} upcoming /> : null}
         {past.map((event, index) => (
           <EventRow key={`${event.at}-${event.title}`} job={job} event={event} latest={index === 0} />
         ))}

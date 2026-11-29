@@ -2,7 +2,7 @@ import { demoSignature, donorDocuments } from "@/lib/documents";
 import { EMPTY_SEROLOGY, bloodLabel, isHistorical } from "@/lib/constants";
 import { addDays, daysBetween, isIsoDate, round1, todayIso } from "@/lib/format";
 import { normalizeOperativeReport, normalizeProgressNote, type OperativeReport, type OrganReport, type ProgressNote } from "@/lib/clinical";
-import type { TransportJob } from "@/lib/logistics";
+import { settleJob, type TransportJob } from "@/lib/logistics";
 import { sampleDonors, sampleRecipients } from "@/lib/seed";
 import type {
   AlcoholUse,
@@ -274,19 +274,30 @@ export async function findRecipientConsent(matchId: string, recipientId: string)
   );
 }
 
+// Saves any shipment that has arrived since it was last read, so its status is right on every page.
+function settled(job: TransportJob): TransportJob {
+  const next = settleJob(job, Date.now());
+  if (next !== job) {
+    load().transports[job.id] = next;
+    persist(false);
+  }
+  return next;
+}
+
 export async function listTransports(): Promise<TransportJob[]> {
   return Object.values(load().transports)
-    .map((item) => clone(item))
+    .map((item) => clone(settled(item)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function getTransport(id: string): Promise<TransportJob | null> {
   const item = load().transports[id];
-  return item ? clone(item) : null;
+  return item ? clone(settled(item)) : null;
 }
 
 export async function findTransportForMatch(matchId: string): Promise<TransportJob | null> {
-  return Object.values(load().transports).find((item) => item.matchId === matchId) ?? null;
+  const item = Object.values(load().transports).find((job) => job.matchId === matchId);
+  return item ? clone(settled(item)) : null;
 }
 
 export async function saveTransport(job: TransportJob): Promise<void> {

@@ -18,9 +18,13 @@ import {
   coldLimitHours,
   findPlace,
   formatMinutes,
+  awaitingReceipt,
+  hasArrived,
   hospitalPlace,
   implantPlace,
+  localPlan,
   modeLabel,
+  needsReceipt,
   planRoutes,
   positionAt,
   simMinutes,
@@ -76,8 +80,6 @@ function coldTone(hours: number, limit: number): "ok" | "soon" | "late" {
 
 // ---------- Planner ----------
 
-const NO_PLANS: RoutePlan[] = [];
-
 function Planner({ match, donor }: { match: MatchRecord; donor: Donor | null }) {
   const donorPlace = donor ? hospitalPlace(donor.hospital) : null;
   const [originId, setOriginId] = useState(donorPlace?.id ?? "hkia");
@@ -109,7 +111,8 @@ function Planner({ match, donor }: { match: MatchRecord; donor: Donor | null }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
 
-  const plans = samePlace ? NO_PLANS : result?.key === routeKey ? result.plans : null;
+  const local = useMemo(() => (samePlace && origin ? [localPlan(origin)] : null), [samePlace, origin]);
+  const plans = local ?? (result?.key === routeKey ? result.plans : null);
   const places = useMemo(() => {
     const list: Place[] = origin ? [origin, destination] : [destination];
     const pads = new Set((plans ?? []).flatMap((plan) => plan.legs.filter((leg) => leg.kind === "air").flatMap((leg) => [leg.from, leg.to])));
@@ -120,6 +123,7 @@ function Planner({ match, donor }: { match: MatchRecord; donor: Donor | null }) 
     if (!plans || plans.length === 0 || !origin) return;
     setSaving(true);
     const now = new Date().toISOString();
+    const plan = plans[selected];
     const job: TransportJob = {
       id: crypto.randomUUID(),
       matchId: match.id,
@@ -130,7 +134,7 @@ function Planner({ match, donor }: { match: MatchRecord; donor: Donor | null }) 
       originName: origin.name,
       destinationId: destination.id,
       destinationName: destination.name,
-      plan: plans[selected],
+      plan,
       coldAtStartHours: coldNow,
       coldLimitHours: limit,
       status: "en_route",
@@ -223,7 +227,11 @@ function Planner({ match, donor }: { match: MatchRecord; donor: Donor | null }) 
           </Panel>
           <Panel title="Route options">
             {samePlace ? (
-              <p className="text-sm text-[#5c6f6d]">Origin and destination are the same place. No transport is needed.</p>
+              <p className="text-sm text-[#5c6f6d]">
+                Donor and implant theatre are in the same hospital. No vehicle is needed: the organ is carried to theatre in-house, allowing{" "}
+                {formatMinutes(ASSUMPTIONS.handoverMin)} of cold time
+                {plans ? `, so cold time at arrival is ${(coldNow + plans[0].minutes / 60).toFixed(1)} h of ${limit} h` : ""}.
+              </p>
             ) : !plans ? (
               <p className="text-sm text-[#5c6f6d]">Calculating routes…</p>
             ) : (
@@ -267,7 +275,7 @@ function Planner({ match, donor }: { match: MatchRecord; donor: Donor | null }) 
             onClick={dispatch}
             className="w-full rounded bg-[#0c6b66] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
-            {saving ? "Dispatching…" : "Dispatch on selected route"}
+            {saving ? "Saving…" : samePlace ? "Start in-hospital transfer" : "Dispatch on selected route"}
           </button>
         </div>
       </div>
@@ -294,7 +302,10 @@ function Tracker({ job }: { job: TransportJob }) {
   const now = useNow(1000);
   const [cancelling, setCancelling] = useState(false);
   const minutes = simMinutes(job, now);
-  const finished = minutes >= job.plan.minutes;
+  const finished = hasArrived(job, now);
+  const inHouse = needsReceipt(job);
+  const waitingForReceipt = awaitingReceipt(job, now);
+  const [receiver, setReceiver] = useState("");
   const position = positionAt(job.plan, minutes);
   const leg = job.plan.legs[position.legIndex];
   const cold = job.coldAtStartHours + minutes / 60;
@@ -311,6 +322,20 @@ function Tracker({ job }: { job: TransportJob }) {
   const setSpeed = (speed: number) => {
     if (job.status !== "en_route") return;
     saveTransport({ ...job, progressMin: minutes, anchorAt: new Date().toISOString(), speed });
+  };
+
+  // The theatre team takes the organ: closes the job with the name of who received it.
+  const confirmReceipt = () => {
+    const name = receiver.trim();
+    if (!name) return;
+    saveTransport({
+      ...job,
+      status: "delivered",
+      progressMin: Math.max(minutes, job.plan.minutes),
+      anchorAt: null,
+      deliveredAt: new Date().toISOString(),
+      receivedBy: name,
+    });
   };
 
   const replan = async () => {
@@ -336,7 +361,7 @@ function Tracker({ job }: { job: TransportJob }) {
         ← Logistics
       </Link>
       <PageIntro
-        eyebrow={`Live transport · ${organ.label} · simulated`}
+        eyebrow={job.plan.mode === "local" ? `In-hospital transfer · ${organ.label}` : `Live transport · ${organ.label} · simulated`}
         title={`${job.donorName} → ${job.recipientName}`}
         text={`${job.originName} to ${job.destinationName}, ${modeLabel(job.plan.mode).toLowerCase()}.`}
         action={<TransportStatusPill status={job.status} />}
@@ -346,7 +371,10 @@ function Tracker({ job }: { job: TransportJob }) {
         <div className="space-y-3">
           <Panel title="Now">
             <dl className="space-y-1.5 text-sm">
-              <Stat label="Current leg" value={job.status === "delivered" ? "Arrived" : leg.label} />
+              <Stat
+                label="Current leg"
+                value={job.status === "delivered" ? "Arrived" : waitingForReceipt ? "At theatre, awaiting receipt" : leg.label}
+              />
               <Stat label="Route covered" value={`${formatMinutes(minutes)} of ${formatMinutes(job.plan.minutes)}`} />
               <Stat label="Time to theatre" value={job.status === "delivered" ? "0 min" : formatMinutes(remaining)} strong />
               <Stat
@@ -360,6 +388,7 @@ function Tracker({ job }: { job: TransportJob }) {
               <Stat label="Cold at arrival" value={`${coldAtArrival.toFixed(2)} h`} />
               {job.dispatchedAt ? <Stat label="Dispatched" value={formatWhen(job.dispatchedAt)} /> : null}
               {job.deliveredAt ? <Stat label="Delivered" value={formatWhen(job.deliveredAt)} /> : null}
+              {job.receivedBy ? <Stat label="Received by" value={job.receivedBy} /> : null}
             </dl>
             <div className="mt-3 h-1.5 overflow-hidden rounded bg-[#eef3f2]">
               <div className="h-full bg-[#0c6b66]" style={{ width: `${(minutes / job.plan.minutes) * 100}%` }} />
@@ -384,8 +413,34 @@ function Tracker({ job }: { job: TransportJob }) {
               <p className="mt-2 text-xs text-[#5c6f6d]">No GPS is connected. The vehicle moves along the planned route on this clock.</p>
             </Panel>
           ) : null}
+          {inHouse && job.status === "en_route" ? (
+            <Panel title="Theatre receipt">
+              <p className="text-xs text-[#5c6f6d]">
+                {waitingForReceipt
+                  ? "The organ box is at the theatre. The receiving member of the theatre team confirms it is intact and labelled correctly."
+                  : "The organ box is being carried to theatre. The receiving member of the theatre team confirms receipt on arrival."}
+              </p>
+              <label className="mt-2 block text-sm">
+                <span className="text-[#5c6f6d]">Received by</span>
+                <input
+                  value={receiver}
+                  onChange={(event) => setReceiver(event.target.value)}
+                  placeholder="Name and role, e.g. Dr Chan, transplant surgeon"
+                  className="mt-1 w-full rounded border border-[#d5e0de] bg-white px-2 py-1.5"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={!receiver.trim()}
+                onClick={confirmReceipt}
+                className="mt-2 w-full rounded bg-emerald-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+              >
+                Confirm organ received
+              </button>
+            </Panel>
+          ) : null}
           <div className="flex flex-wrap gap-2 text-sm">
-            {job.status === "en_route" ? (
+            {job.status === "en_route" && !inHouse ? (
               <button
                 type="button"
                 onClick={() =>
@@ -410,7 +465,7 @@ function Tracker({ job }: { job: TransportJob }) {
           </div>
         </div>
       </div>
-      <ShipmentTimeline job={job} minutes={minutes} at={position.at} air={leg.kind === "air"} />
+      <ShipmentTimeline job={job} minutes={minutes} at={position.at} air={leg.kind === "air"} nowMs={now} />
       <LegTable plan={job.plan} current={job.status === "delivered" ? job.plan.legs.length : position.legIndex} />
       <Assumptions />
       <Modal open={cancelling} title="Cancel this transport?" onClose={() => setCancelling(false)}>

@@ -5,9 +5,9 @@ import { Fragment, Suspense, useEffect, useState } from "react";
 import { ShipmentTimeline } from "@/components/ShipmentTimeline";
 import { PageIntro, Panel, TransportStatusPill } from "@/components/ui";
 import { useData } from "@/lib/client";
-import { listMatches, listTransports } from "@/lib/db";
+import { listMatches, listTransports, saveTransport } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
-import { positionAt, simMinutes, type TransportJob } from "@/lib/logistics";
+import { hasArrived, positionAt, settleJob, simMinutes, type TransportJob } from "@/lib/logistics";
 
 export default function HistoryPage() {
   return (
@@ -115,7 +115,12 @@ function LiveTimeline({ job }: { job: TransportJob }) {
     return () => window.clearInterval(timer);
   }, []);
   const minutes = simMinutes(job, now);
+  const arrived = hasArrived(job, now);
+  useEffect(() => {
+    // Record the arrival here too, as the Logistics tracker does.
+    if (arrived) saveTransport(settleJob(job, Date.now()));
+  }, [arrived, job]);
   const position = positionAt(job.plan, minutes);
   const leg = job.plan.legs[position.legIndex];
-  return <ShipmentTimeline job={job} minutes={minutes} at={position.at} air={leg.kind === "air"} />;
+  return <ShipmentTimeline job={job} minutes={minutes} at={position.at} air={leg.kind === "air"} nowMs={now} />;
 }

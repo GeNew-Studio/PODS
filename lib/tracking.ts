@@ -119,7 +119,9 @@ export function buildEvents(job: TransportJob): TrackEvent[] {
   events.push({
     at: job.plan.minutes,
     milestone: "arrived",
-    title: "Arrived. Organ handed to the implant theatre team",
+    title: job.receivedBy
+      ? `Arrived. Organ received by ${job.receivedBy}`
+      : "Arrived. Organ handed to the implant theatre team",
     place: job.destinationName,
     point: destination.at,
     track: "organ",

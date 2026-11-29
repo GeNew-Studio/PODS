@@ -179,7 +179,8 @@ export type Leg = {
   source: "osrm" | "estimate" | "fixed";
 };
 
-export type TransportMode = "road" | "air";
+// "local": donor and implant theatre are in the same hospital, so the organ is carried in-house.
+export type TransportMode = "road" | "air" | "local";
 
 export type RoutePlan = {
   mode: TransportMode;
@@ -286,6 +287,11 @@ function summarise(mode: TransportMode, legs: Leg[]): RoutePlan {
   };
 }
 
+// Donor and implant theatre in the same hospital: one in-house handover, no vehicle.
+export function localPlan(place: Place): RoutePlan {
+  return summarise("local", [handover(place, "In-hospital transfer")]);
+}
+
 // Plans every mode that makes sense between two places. A helicopter option is offered
 // only when the nearest landing points at each end are different.
 export async function planRoutes(origin: Place, destination: Place): Promise<RoutePlan[]> {
@@ -333,6 +339,8 @@ export type TransportJob = {
   createdAt: string;
   dispatchedAt: string | null;
   deliveredAt: string | null;
+  // In-hospital transfers are closed by a named member of the theatre team, not by the clock.
+  receivedBy?: string;
   // Simulation clock: minutes of route covered at `anchorAt`, advancing at `speed` × real time.
   progressMin: number;
   anchorAt: string | null;
@@ -344,6 +352,30 @@ export function simMinutes(job: TransportJob, now: number): number {
   if (job.status === "delivered" || !job.anchorAt) return Math.min(job.progressMin, job.plan.minutes);
   const elapsed = ((now - new Date(job.anchorAt).getTime()) / 60000) * job.speed;
   return Math.min(job.plan.minutes, job.progressMin + Math.max(0, elapsed));
+}
+
+// An in-hospital transfer is delivered only when the theatre team confirms receipt.
+export function needsReceipt(job: TransportJob): boolean {
+  return job.plan.mode === "local";
+}
+
+// The organ has reached the end of its route but nobody has confirmed receipt yet.
+export function awaitingReceipt(job: TransportJob, now: number): boolean {
+  return needsReceipt(job) && job.status === "en_route" && simMinutes(job, now) >= job.plan.minutes;
+}
+
+// True when a vehicle shipment's clock has run out and it should be recorded as delivered.
+export function hasArrived(job: TransportJob, now: number): boolean {
+  return job.status === "en_route" && !needsReceipt(job) && simMinutes(job, now) >= job.plan.minutes;
+}
+
+// A shipment whose clock has run past the end of its route has arrived, whichever page is open.
+// Returns the delivered job, timed to the moment it arrived, or the job unchanged.
+export function settleJob(job: TransportJob, now: number): TransportJob {
+  if (!job.anchorAt || !hasArrived(job, now)) return job;
+  const realMinutesToArrive = (job.plan.minutes - job.progressMin) / Math.max(job.speed, 0.0001);
+  const arrivedAt = new Date(new Date(job.anchorAt).getTime() + realMinutesToArrive * 60000).toISOString();
+  return { ...job, status: "delivered", progressMin: job.plan.minutes, anchorAt: null, deliveredAt: arrivedAt };
 }
 
 export type Position = {
@@ -389,6 +421,7 @@ export function positionAt(plan: RoutePlan, minutes: number): Position {
 }
 
 export function modeLabel(mode: TransportMode): string {
+  if (mode === "local") return "In-hospital transfer";
   return mode === "air" ? "Helicopter and ambulance" : "Ambulance by road";
 }
 
