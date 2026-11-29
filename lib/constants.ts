@@ -96,6 +96,9 @@ export const MEDICINES = [
 ];
 
 export const IMPLANT_HOSPITAL = "Queen Mary Hospital";
+
+// NHSBT offering time for named-patient offers (POL196 2.5.1 liver, POL228 section 12 heart).
+export const RESPONSE_MINUTES = 45;
 export const LISTING_CENTRE = "Grantham Hospital";
 
 // Specific causes of death. DBD causes lead to brainstem death. DCD causes are the

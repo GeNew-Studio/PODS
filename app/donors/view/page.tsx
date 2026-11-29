@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { OrganReportSummary } from "@/components/OrganReportSummary";
 import { ClockBadge, Facts, Missing, PageIntro, Panel, PathwayBadge, PrivateBadge } from "@/components/ui";
 import { runMatch } from "@/lib/actions";
 import { useData, useNavigateAction } from "@/lib/client";
@@ -82,6 +83,7 @@ function DonorDetail() {
           ))}
         </ul>
       </Panel>
+      <OrganReportSummary donorId={donor.id} editable />
       <Panel title="Shared record">
         <Facts
           items={[

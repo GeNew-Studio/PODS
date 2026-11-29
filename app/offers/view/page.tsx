@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { OrganReportSummary } from "@/components/OrganReportSummary";
 import { Missing, Modal, PathwayBadge, PrivateBadge } from "@/components/ui";
 import { openConsent, saveDecision } from "@/lib/actions";
-import { bloodLabel, ethnicityLabel, pathwayOf } from "@/lib/constants";
+import { RESPONSE_MINUTES, bloodLabel, ethnicityLabel, pathwayOf } from "@/lib/constants";
 import { useData, useNavigateAction } from "@/lib/client";
 import { getDonor, getMatch, getRecipient } from "@/lib/db";
 import { formatWhen } from "@/lib/format";
@@ -13,8 +14,6 @@ import { isPrivateHospital } from "@/lib/hospitals";
 import { getOrgan } from "@/lib/organs/registry";
 import type { DecisionStatus } from "@/lib/types";
 
-// NHSBT offering time for named-patient offers (POL196 2.5.1 liver, POL228 section 12 heart).
-const RESPONSE_MINUTES = 45;
 
 export default function OfferPage() {
   return (
@@ -189,6 +188,10 @@ function OfferDetail() {
         </section>
       </article>
 
+      <div className="print:hidden">
+        <OrganReportSummary donorId={match.donorId} />
+      </div>
+
       <div className="flex flex-wrap gap-2 text-sm print:hidden">
         {status === "offered" ? (
           <>
@@ -213,6 +216,11 @@ function OfferDetail() {
         {status === "accepted" ? (
           <Link href={`/logistics/view?match=${match.id}`} className="rounded bg-[#0c6b66] px-4 py-2 font-medium text-white">
             Plan transport
+          </Link>
+        ) : null}
+        {status === "accepted" ? (
+          <Link href={`/theatre/view?match=${match.id}`} className="rounded border border-[#0c6b66] bg-white px-4 py-2 font-medium text-[#0c6b66]">
+            Operative report
           </Link>
         ) : null}
         {status === "accepted" ? (

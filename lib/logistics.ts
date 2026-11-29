@@ -18,6 +18,8 @@ export type Place = {
   kind: PlaceKind;
   at: LatLng;
   note?: string;
+  // Street address. Shown in the shipment timeline instead of looking the street up.
+  address?: string;
   cluster?: Cluster;
   sector?: "public" | "private";
 };
@@ -69,21 +71,56 @@ const HOSPITAL_COORDS: Record<string, LatLng> = {
   "Hong Kong Adventist Hospital – Tsuen Wan": [22.3785, 114.1105],
 };
 
+// Published street addresses of each hospital.
+const HOSPITAL_ADDRESSES: Record<string, string> = {
+  "Queen Mary Hospital": "102 Pok Fu Lam Road, Pok Fu Lam",
+  "Grantham Hospital": "125 Wong Chuk Hang Road, Aberdeen",
+  "Pamela Youde Nethersole Eastern Hospital": "3 Lok Man Road, Chai Wan",
+  "Ruttonjee Hospital": "266 Queen's Road East, Wan Chai",
+  "Queen Elizabeth Hospital": "30 Gascoigne Road, King's Park, Kowloon",
+  "Hong Kong Children's Hospital": "1 Shing Cheong Road, Kowloon Bay",
+  "United Christian Hospital": "130 Hip Wo Street, Kwun Tong",
+  "Tseung Kwan O Hospital": "2 Po Ning Lane, Hang Hau, Tseung Kwan O",
+  "Princess Margaret Hospital": "2-10 Princess Margaret Hospital Road, Lai Chi Kok",
+  "Kwong Wah Hospital": "25 Waterloo Road, Yau Ma Tei",
+  "Caritas Medical Centre": "111 Wing Hong Street, Sham Shui Po",
+  "Yan Chai Hospital": "7-11 Yan Chai Street, Tsuen Wan",
+  "Prince of Wales Hospital": "30-32 Ngan Shing Street, Sha Tin",
+  "North District Hospital": "9 Po Kin Road, Sheung Shui",
+  "Alice Ho Miu Ling Nethersole Hospital": "11 Chuen On Road, Tai Po",
+  "Tuen Mun Hospital": "23 Tsing Chung Koon Road, Tuen Mun",
+  "Pok Oi Hospital": "Au Tau, Yuen Long",
+  "Gleneagles Hospital Hong Kong": "1 Nam Fung Path, Wong Chuk Hang",
+  "Canossa Hospital (Caritas)": "1 Old Peak Road, Mid-Levels",
+  "Matilda and War Memorial Hospital": "41 Mount Kellett Road, The Peak",
+  "Hong Kong Sanatorium & Hospital": "2 Village Road, Happy Valley",
+  "St. Paul's Hospital": "2 Eastern Hospital Road, Causeway Bay",
+  "Hong Kong Adventist Hospital – Stubbs Road": "40 Stubbs Road, Happy Valley",
+  "HKSH Eastern Medical Centre": "5A Kornhill Road, Quarry Bay",
+  "Hong Kong Baptist Hospital": "222 Waterloo Road, Kowloon Tong",
+  "St. Teresa's Hospital": "327 Prince Edward Road West, Kowloon City",
+  "Evangel Hospital": "222 Argyle Street, Kowloon City",
+  "Precious Blood Hospital (Caritas)": "113 Castle Peak Road, Sham Shui Po",
+  "Union Hospital": "18 Fu Kin Street, Tai Wai, Sha Tin",
+  "CUHK Medical Centre": "9 Chak Cheung Street, Sha Tin",
+  "Hong Kong Adventist Hospital – Tsuen Wan": "199 Tsuen King Circuit, Tsuen Wan",
+};
+
 // Landing points for the helicopter leg. PODS assumption for the demo: which sites the
 // GFS would actually use for an organ run is not verified and must be agreed with the GFS.
 export const HELIPADS: Place[] = [
-  { id: "gfs-hq", name: "GFS Headquarters, Chek Lap Kok", kind: "helipad", at: [22.3036, 113.9304] },
-  { id: "sheung-wan", name: "Hong Kong–Macau Ferry Terminal heliport", kind: "helipad", at: [22.2893, 114.1519] },
-  { id: "pyneh", name: "Pamela Youde Nethersole Eastern Hospital helipad", kind: "helipad", at: [22.2701, 114.2372] },
-  { id: "shek-kong", name: "Shek Kong Airfield", kind: "helipad", at: [22.4361, 114.0802] },
+  { id: "gfs-hq", name: "GFS Headquarters, Chek Lap Kok", kind: "helipad", at: [22.3036, 113.9304], address: "18 Chun Wan Road, Chek Lap Kok" },
+  { id: "sheung-wan", name: "Hong Kong–Macau Ferry Terminal heliport", kind: "helipad", at: [22.2893, 114.1519], address: "Shun Tak Centre, 200 Connaught Road Central, Sheung Wan" },
+  { id: "pyneh", name: "Pamela Youde Nethersole Eastern Hospital helipad", kind: "helipad", at: [22.2701, 114.2372], address: "3 Lok Man Road, Chai Wan" },
+  { id: "shek-kong", name: "Shek Kong Airfield", kind: "helipad", at: [22.4361, 114.0802], address: "Shek Kong, Yuen Long" },
 ];
 
 // Where an organ enters Hong Kong from outside (cross-border or air cargo).
 export const ENTRY_POINTS: Place[] = [
-  { id: "hkia", name: "Hong Kong International Airport (cargo apron)", kind: "airport", at: [22.3089, 113.9186], note: "Organ arriving by commercial flight." },
-  { id: "hzmb", name: "HZMB Hong Kong Port", kind: "border", at: [22.3012, 113.9515], note: "Road crossing from Macau and Zhuhai." },
-  { id: "shenzhen-bay", name: "Shenzhen Bay Port (HK side)", kind: "border", at: [22.503, 113.9452], note: "Road crossing from Shenzhen." },
-  { id: "lok-ma-chau", name: "Lok Ma Chau Control Point", kind: "border", at: [22.5143, 114.0659], note: "Road crossing from Futian." },
+  { id: "hkia", name: "Hong Kong International Airport (cargo apron)", kind: "airport", at: [22.3089, 113.9186], note: "Organ arriving by commercial flight.", address: "Chek Lap Kok" },
+  { id: "hzmb", name: "HZMB Hong Kong Port", kind: "border", at: [22.3012, 113.9515], note: "Road crossing from Macau and Zhuhai.", address: "Chek Lap Kok" },
+  { id: "shenzhen-bay", name: "Shenzhen Bay Port (HK side)", kind: "border", at: [22.503, 113.9452], note: "Road crossing from Shenzhen.", address: "Shekou, Shenzhen (Hong Kong Port Area)" },
+  { id: "lok-ma-chau", name: "Lok Ma Chau Control Point", kind: "border", at: [22.5143, 114.0659], note: "Road crossing from Futian.", address: "Lok Ma Chau, Yuen Long" },
 ];
 
 export function hospitalPlace(name: string): Place | null {
@@ -96,6 +133,7 @@ export function hospitalPlace(name: string): Place | null {
     name,
     kind: "hospital",
     at,
+    address: HOSPITAL_ADDRESSES[name],
     cluster: hospital?.cluster ?? "Hong Kong West",
     sector: hospital?.sector ?? "public",
   };

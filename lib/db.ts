@@ -1,6 +1,7 @@
 import { demoSignature, donorDocuments } from "@/lib/documents";
 import { EMPTY_SEROLOGY, bloodLabel, isHistorical } from "@/lib/constants";
 import { addDays, daysBetween, isIsoDate, round1, todayIso } from "@/lib/format";
+import { normalizeOperativeReport, normalizeProgressNote, type OperativeReport, type OrganReport, type ProgressNote } from "@/lib/clinical";
 import type { TransportJob } from "@/lib/logistics";
 import { sampleDonors, sampleRecipients } from "@/lib/seed";
 import type {
@@ -33,6 +34,10 @@ type Store = {
   matches: Record<string, MatchRecord>;
   documents: Record<string, ClinicalDocument>;
   transports: Record<string, TransportJob>;
+  // Keyed by donor id, match id, and note id. Older stores load without them.
+  organReports: Record<string, OrganReport>;
+  operations: Record<string, OperativeReport>;
+  progressNotes: Record<string, ProgressNote>;
 };
 
 // v4: Rhesus status, HKID, serology, registry dates, and the historical list (HA registry format).
@@ -43,7 +48,7 @@ export const CHANGE_EVENT = "pods-change";
 let memory: Store | null = null;
 
 function emptyStore(): Store {
-  return { donors: {}, recipients: {}, matches: {}, documents: {}, transports: {} };
+  return { donors: {}, recipients: {}, matches: {}, documents: {}, transports: {}, organReports: {}, operations: {}, progressNotes: {} };
 }
 
 function sampleStore(): Store {
@@ -292,6 +297,56 @@ export async function saveTransport(job: TransportJob): Promise<void> {
 export async function deleteTransport(id: string): Promise<void> {
   delete load().transports[id];
   persist();
+}
+
+// ---------- Clinical records ----------
+
+export async function getOrganReport(donorId: string): Promise<OrganReport | null> {
+  const item = load().organReports[donorId];
+  return item ? clone(item) : null;
+}
+
+export async function listOrganReports(): Promise<OrganReport[]> {
+  return Object.values(load().organReports).map((item) => clone(item));
+}
+
+export async function saveOrganReport(report: OrganReport): Promise<void> {
+  load().organReports[report.donorId] = clone({ ...report, updatedAt: new Date().toISOString() });
+  persist();
+}
+
+export async function getOperativeReport(matchId: string): Promise<OperativeReport | null> {
+  const item = load().operations[matchId];
+  return item ? normalizeOperativeReport(clone(item)) : null;
+}
+
+export async function listOperativeReports(): Promise<OperativeReport[]> {
+  return Object.values(load().operations).map((item) => normalizeOperativeReport(clone(item)));
+}
+
+export async function saveOperativeReport(report: OperativeReport): Promise<void> {
+  load().operations[report.matchId] = clone({ ...report, updatedAt: new Date().toISOString() });
+  persist();
+}
+
+export async function listProgressNotes(matchId?: string): Promise<ProgressNote[]> {
+  return Object.values(load().progressNotes)
+    .filter((item) => (matchId ? item.matchId === matchId : true))
+    .map((item) => normalizeProgressNote(clone(item)))
+    .sort((a, b) => b.writtenAt.localeCompare(a.writtenAt));
+}
+
+export async function saveProgressNote(note: ProgressNote): Promise<void> {
+  load().progressNotes[note.id] = clone(note);
+  persist();
+}
+
+export async function deleteFile(storedName: string): Promise<void> {
+  try {
+    await fileRequest<undefined>("readwrite", (store) => store.delete(storedName));
+  } catch {
+    // Already gone.
+  }
 }
 
 // Signed copies can be too large for localStorage, so they are kept in IndexedDB.

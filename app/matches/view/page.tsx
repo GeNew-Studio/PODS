@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { OrganReportSummary } from "@/components/OrganReportSummary";
 import { FactorTable, Missing, Modal, PageIntro, Panel } from "@/components/ui";
 import { openConsent, saveDecision } from "@/lib/actions";
 import { useData, useNavigateAction } from "@/lib/client";
@@ -74,6 +75,7 @@ function MatchDetail() {
           </div>
         }
       />
+      <OrganReportSummary donorId={match.donorId} />
       <Panel title="Quality index at the time of the run">
         <ul className="space-y-1 text-sm">
           {match.qualityLines.map((line) => (

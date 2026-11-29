@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { ShipmentTimeline } from "@/components/ShipmentTimeline";
 import { ClusterLegend, TransportMap, type MapVehicle } from "@/components/TransportMap";
 import { ClockBadge, Missing, Modal, PageIntro, Panel, TransportStatusPill } from "@/components/ui";
 import { useData } from "@/lib/client";
@@ -401,9 +402,15 @@ function Tracker({ job }: { job: TransportJob }) {
             <Link href={`/offers/view?id=${job.matchId}`} className="rounded border border-[#d5e0de] bg-white px-3 py-2">
               Offer notice
             </Link>
+            {job.status === "delivered" ? (
+              <Link href={`/theatre/view?match=${job.matchId}`} className="rounded bg-[#0c6b66] px-3 py-2 font-medium text-white">
+                Operative report
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>
+      <ShipmentTimeline job={job} minutes={minutes} at={position.at} air={leg.kind === "air"} />
       <LegTable plan={job.plan} current={job.status === "delivered" ? job.plan.legs.length : position.legIndex} />
       <Assumptions />
       <Modal open={cancelling} title="Cancel this transport?" onClose={() => setCancelling(false)}>
